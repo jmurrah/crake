@@ -1,0 +1,28 @@
+name: CLI checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Test Go CLI
+        run: go test ./...
+      - name: Vet Go CLI
+        run: go vet ./...
+      - name: Build Go CLI
+        run: go build ./cmd/crake

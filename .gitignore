@@ -1,0 +1,31 @@
+# Go build and test output
+/bin/
+/dist/
+/crake
+/crake.exe
+*.test
+coverage.out
+
+# Next.js, npm, and Vercel output
+node_modules/
+.next/
+out/
+build/
+coverage/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# Local environment and OS files
+.env*
+!.env.example
+*.pem
+.DS_Store
+Thumbs.db
+
+# Generated apps for local testing
+/.test-apps/
+
+# Misc files
+ROADMAP.md
