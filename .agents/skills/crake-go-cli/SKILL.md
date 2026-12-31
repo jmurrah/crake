@@ -13,23 +13,42 @@ description: Implement or review Go code for Crake's CLI, including command beha
 
 ## Project layout
 
-- Keep process startup, signal handling, and exit in `cmd/crake/main.go`. The executable calls `internal/cli`, which owns arguments, help, exit codes, and stream handling.
-- Keep the scaffold workflow in `internal/scaffold`. It owns project names, destinations, and the Next.js initializer. It returns results and errors to its callers and has no dependency on the CLI.
-- Give independently callable workflows and provider integrations named packages under `internal/` as they land. Keep dependencies directed from the entry point to the CLI to the workflow. Add packages around responsibilities that have a current caller.
-- Put behavior-defining values in the owning package's constants file. Keep command names, flags, and exit codes in `internal/cli/cli_constants.go`. Keep scaffold limits, paths, permissions, executable names, and initializer selection in `internal/scaffold/scaffold_constants.go`.
+- For package ownership and dependencies, use [Crake project structure](../crake-project-structure/SKILL.md).
+- Put behavior-defining values in the owning package's constants file. Keep command names, flags, and exit codes in `internal/cli/cli_constants.go`. Keep shared scaffold limits, paths, and permissions in `internal/scaffold/scaffold_constants.go`. Store executable names and initializer selection in the framework package's constants file.
 - Keep protocol tokens together where they form a readable argument list. Keep self-explanatory syntax, one-off diagnostic text, and independent test expectations inline. Use named variables for values Go cannot express as constants, such as compiled regular expressions.
-- Place tests alongside the code in `*_test.go` files named for the behavior they cover. Exercise the CLI contract through `cli.Run` and scaffold behavior through `scaffold.Create`. External `*_test` packages can exercise an importable package solely through its exported API.
+- Place tests alongside the code in `*_test.go` files named for the behavior they cover. Exercise the CLI contract through `cli.Run`, Next.js app creation through `nextjs.Create`, and provider workflows through their exported entry points. External `*_test` packages can exercise an importable package solely through its exported API.
 - Keep checked-in fixtures in the owning package's `testdata/`. Create writable fixtures in `t.TempDir()`. Keep live provider checks separate from the credential-free default test run.
 
 ## CLI and scaffold behavior
 
+- Follow the [terminal style guide](../../../docs/terminal-style.md) and use the shared [terminal renderer](../../../internal/cli/internal/terminal/terminal.go) for help, errors, prompts, progress, and human-facing status. Keep text in the default terminal foreground; reserve color for selection, spinner, and status markers. Keep machine results plain on stdout and installer debug logs unstyled.
 - Treat arguments, flags, exit codes, and output as the CLI contract. Write results to stdout and progress and errors to stderr. Keep streams injectable where command tests need them.
 - Validate inputs and prerequisites before writes. Preserve existing files on destination collisions. On failure or cancellation, clean up only files owned by the current attempt, or tell the user what was left and how to recover.
 - Follow the upstream initializer rule in [AGENTS.md](../../../AGENTS.md#standing-project-rules). Leave starter contents and dependency installation to the initializer. Report a nonzero initializer exit as an init failure.
 
+## External install output
+
+Use the same output contract for framework initializers, package managers, and any other external installer Crake invokes.
+
+- In an interactive terminal, show the tool and resolved version when available, inline progress, and a check only after success. Report the installed version when it can be verified.
+- For redirected streams and CI, use plain status lines on stderr. Respect `NO_COLOR` and keep results on stdout. Show a short actionable failure and preserve the nonzero exit status or cancellation.
+- Expose upstream installer stdout and stderr in `--debug` mode, without animation so logs stay readable. Keep installer version resolution and subprocess handling in the owning package. Keep terminal rendering at the CLI boundary.
+- Reuse the selected terminal renderer for new commands. See [terminal UI and Go compatibility](../../../docs/dependencies.md#terminal-ui-and-go-compatibility).
+
+## External tool guidance
+
+- Apply this guidance to every external tool, including framework initializers, provider CLIs, and package managers.
+- Before suggesting an install or update, check the operating system and any relevant architecture, Linux distribution, available package managers, and shell. Use executable discovery and operating system information where needed. Avoid assuming a shell alias is available to subprocesses.
+- Suggest a supported command only when its prerequisites are present. Place a direct link to the upstream instructions for that method beside the command.
+- When detection is uncertain or no supported installer is available, link to the official installation or release page and describe the manual steps. Do not guess a package manager or invent commands.
+- Do not download or install tools during a prerequisite check. Run installers only through an authorized workflow and follow the output contract above.
+
 ## Verification
 
-- Start with the smallest test that can catch the behavior. Use Go's `testing` package, table-driven cases when they clarify related inputs, and `t.TempDir()` for filesystem tests. Ordinary tests should run without developer credentials or live provider calls.
+- Start with one readable test of the main behavior through its normal entry point. Assert outcomes a caller can observe, such as exit status, written files, returned IDs, or whether a retry submitted a second request.
+- Cover a failure or recovery case when it protects a distinct outcome. Add a focused unit test for edge cases only when the logic matters independently and existing tests would miss the regression.
+- Keep setup close to the assertions. Reuse a small fixture helper when it removes real duplication. Use a table when inputs share the same setup and assertions. Give independent behaviors separate names so a failure says what broke.
+- Keep provider stand-ins as small as the exercised contract. Use fixed inputs and expected outcomes. Avoid reimplementing the production path in the fixture or checking the same outcome at several test layers.
 - Exercise command-facing behavior through the command entry point when it matters, including exit status, separate output streams, and the files left behind. Use local stand-ins when testing how Crake handles upstream command failures. Crake CI builds and tests the Go CLI. Exercise platform-specific subprocess behavior on the target OS and report which platforms were tested.
 - Format changed Go files with `gofmt`. For Go changes, run `go test ./...` and `go vet ./...` from the module root.
 

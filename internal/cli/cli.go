@@ -2,48 +2,79 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
-	"strings"
+	"os"
 
-	"github.com/jmurrah/crake/internal/scaffold"
+	"github.com/jmurrah/crake/internal/cli/commands/connection"
+	"github.com/jmurrah/crake/internal/cli/commands/initapp"
+	"github.com/jmurrah/crake/internal/cli/commands/preview"
+	"github.com/jmurrah/crake/internal/cli/internal/command"
+	"github.com/jmurrah/crake/internal/cli/internal/terminal"
+	"github.com/jmurrah/crake/internal/integrations"
 )
 
 // Run executes a Crake command and returns its process exit code.
-func Run(ctx context.Context, args []string, root string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == commandHelp || args[0] == flagHelpShort || args[0] == flagHelpLong {
-		fmt.Fprint(stdout, usage)
+func Run(ctx context.Context, args []string, root string, terminal *os.File, stdout, stderr io.Writer) int {
+	if len(args) == 0 || (len(args) == 1 && (args[0] == commandHelp || isHelp(args[0]))) {
+		printHelp(stdout, "")
+		return exitSuccess
+	}
+	if len(args) > 1 && args[0] == commandHelp {
+		args = append(append([]string(nil), args[1:]...), flagHelpLong)
+	}
+	if len(args) == 2 && isHelp(args[1]) {
+		switch args[0] {
+		case commandInit, commandPreview, commandConnections, commandTools, commandDocs:
+			printHelp(stdout, args[0])
+			return exitSuccess
+		}
+	}
+	if len(args) == 2 && args[0] == commandConnections && isHelp(args[1]) {
+		printHelp(stdout, commandConnections)
 		return exitSuccess
 	}
 
-	if args[0] != commandInit {
-		return usageError(stderr, "unknown command %q", args[0])
+	var err error
+	switch args[0] {
+	case commandTools:
+		err = setupTools(ctx, args[1:], stderr)
+	case commandDocs:
+		err = exportDocs(args[1:], stdout)
+	case commandInit:
+		err = initapp.Run(ctx, args[1:], root, terminal, stdout, stderr)
+	case commandPreview:
+		err = preview.Run(ctx, args[1:], root, stdout, stderr)
+	case commandConnections:
+		err = connection.Run(ctx, args[1:], root, stdout)
+	default:
+		err = command.UsageError(fmt.Sprintf("unknown command %q", args[0]))
 	}
-
-	if len(args) == 2 && (args[1] == flagHelpShort || args[1] == flagHelpLong) {
-		fmt.Fprint(stdout, usage)
-		return exitSuccess
-	}
-	if len(args) != 2 || args[1] == "" {
-		return usageError(stderr, "init requires exactly one project name")
-	}
-	name := args[1]
-	if strings.HasPrefix(name, "-") {
-		return usageError(stderr, "unknown option %q", name)
-	}
-
-	destination, err := scaffold.Create(ctx, root, name, stderr)
-	if err != nil {
-		fmt.Fprintf(stderr, "crake: %v\n", err)
-		return exitFailure
-	}
-
-	fmt.Fprintln(stdout, destination)
-	return exitSuccess
+	return reportResult(stderr, err, args[0])
 }
 
-func usageError(stderr io.Writer, format string, args ...any) int {
-	fmt.Fprintf(stderr, "crake: "+format+"\n\n", args...)
-	fmt.Fprint(stderr, usage)
-	return exitUsage
+func isHelp(arg string) bool {
+	return arg == flagHelpShort || arg == flagHelpLong
+}
+
+func reportResult(stderr io.Writer, err error, commandName string) int {
+	if err == nil {
+		return exitSuccess
+	}
+	var install *integrations.InstallRequired
+	if errors.As(err, &install) {
+		printInstallHelp(stderr, install)
+		return exitFailure
+	}
+	var invalid command.UsageError
+	if errors.As(err, &invalid) {
+		ui := terminal.New(stderr)
+		ui.Error(invalid.Error())
+		ui.Blank()
+		printHelp(stderr, commandName)
+		return exitUsage
+	}
+	terminal.New(stderr).Error(err.Error())
+	return exitFailure
 }

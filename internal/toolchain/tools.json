@@ -1,0 +1,72 @@
+{
+  "supabase": {
+    "version": "3.8.0",
+    "artifacts": {
+      "darwin/amd64": {
+        "url": "https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_darwin_amd64.tar.gz",
+        "checksum": "sha256:6cb87c24ab871703afc77b49cf99bfbe57d46cc7d4ae975b0d5141157bf35e1c",
+        "member": "supabase"
+      },
+      "darwin/arm64": {
+        "url": "https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_darwin_arm64.tar.gz",
+        "checksum": "sha256:47258dedf2e2d59ad8ae4ba6854fd841362b8d942c41289a88998aeb431d0d79",
+        "member": "supabase"
+      },
+      "linux/amd64": {
+        "url": "https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_linux_amd64.tar.gz",
+        "checksum": "sha256:2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96",
+        "member": "supabase"
+      },
+      "linux/arm64": {
+        "url": "https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_linux_arm64.tar.gz",
+        "checksum": "sha256:d2486d8b98861b051b54a68f6e8dfa79248d30eb3cf4902f6e980749324abe90",
+        "member": "supabase"
+      },
+      "windows/amd64": {
+        "url": "https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_windows_amd64.tar.gz",
+        "checksum": "sha256:cdddbc58030d2d87cc1efca3d8c3080588d465efeaa7ea282aed70a4631e2b61",
+        "member": "supabase.exe"
+      },
+      "windows/arm64": {
+        "url": "https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_windows_arm64.tar.gz",
+        "checksum": "sha256:1b7b08cd652a9c35e14d5cd80d98d3b35e9d474cbf2da183d930801ab1fb5d53",
+        "member": "supabase.exe"
+      }
+    }
+  },
+  "vercel": {
+    "version": "69.12.0",
+    "artifacts": {
+      "darwin/amd64": {
+        "url": "https://registry.npmjs.org/@vercel/vc-native-darwin-x64/-/vc-native-darwin-x64-69.12.0.tgz",
+        "checksum": "sha512:f7046e6e9bfce9e5ef87c8a5a62b3cc05f21738f82aad48b720ac24bf09b69274899c1dfef98cf912a6947c0a078588a8446ae6c4eece8f8fd9594a83ffb7ec0",
+        "member": "package/bin/vercel"
+      },
+      "darwin/arm64": {
+        "url": "https://registry.npmjs.org/@vercel/vc-native-darwin-arm64/-/vc-native-darwin-arm64-69.12.0.tgz",
+        "checksum": "sha512:ee7bd66639361658fb913336b12b51f8666253886b1d31fa8677fa028adbacfc83d8ed91695da66819a7049dcbba68a38e3e6883f4f5c74ff1694f92302de538",
+        "member": "package/bin/vercel"
+      },
+      "linux/amd64": {
+        "url": "https://registry.npmjs.org/@vercel/vc-native-linux-x64/-/vc-native-linux-x64-69.12.0.tgz",
+        "checksum": "sha512:f32bbee87e2d9c51a6131d3ed22a6f23036b2a2eb24ef973ea4512c6e86b0b7b00288adaa2cc7746a73de65368b1416b2cc0c3d6606515a1c19ba51ab7a03e09",
+        "member": "package/bin/vercel"
+      },
+      "linux/arm64": {
+        "url": "https://registry.npmjs.org/@vercel/vc-native-linux-arm64/-/vc-native-linux-arm64-69.12.0.tgz",
+        "checksum": "sha512:33ce349513f4f20d4dc9eb0da92664cc1b8962c55d4843a9c323adc688b8846b0feecc596647193f4ac202a846086eb5d64127b99e3a5329f1caaf4caf496198",
+        "member": "package/bin/vercel"
+      },
+      "windows/amd64": {
+        "url": "https://registry.npmjs.org/@vercel/vc-native-win32-x64/-/vc-native-win32-x64-69.12.0.tgz",
+        "checksum": "sha512:b34fd61a76d12934a85d7648486a5f6fc8218b27ebac0801efe2acba7a1d95f20a1cf879f5a7405d07fb70ce2dfe833625ef59ffd01c219beda23abf66a09049",
+        "member": "package/bin/vercel.exe"
+      },
+      "windows/arm64": {
+        "url": "https://registry.npmjs.org/@vercel/vc-native-win32-arm64/-/vc-native-win32-arm64-69.12.0.tgz",
+        "checksum": "sha512:d1be591e6437e84d08b135148e94dad3f865b19f44803565d82372f5f2b4c9c18d180f1f15673bd764fbb2a78530aa1203b29a89265129f0ab487bd1278c5a0f",
+        "member": "package/bin/vercel.exe"
+      }
+    }
+  }
+}

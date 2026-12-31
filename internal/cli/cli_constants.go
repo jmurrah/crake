@@ -1,10 +1,15 @@
 package cli
 
-import "github.com/jmurrah/crake/internal/scaffold"
-
 const (
-	commandInit = "init"
-	commandHelp = "help"
+	commandTools    = "tools"
+	commandDocs     = "docs"
+	subcommandSetup = "setup"
+	flagDebug       = "--debug"
+
+	commandInit        = "init"
+	commandPreview     = "preview"
+	commandHelp        = "help"
+	commandConnections = "connections"
 
 	flagHelpShort = "-h"
 	flagHelpLong  = "--help"
@@ -13,5 +18,5 @@ const (
 	exitFailure = 1
 	exitUsage   = 2
 
-	usage = "Usage: crake " + commandInit + " <name>\n\nCreates the app in the current directory, or in " + scaffold.LocalTestAppsDir + "/ from the Crake repo root.\n"
+	projectDocs = "https://github.com/jmurrah/crake/blob/main/README.md"
 )

@@ -9,13 +9,23 @@ import (
 	"testing"
 )
 
-func TestInitHelp(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	if exit := Run(context.Background(), []string{"init", "--help"}, t.TempDir(), &stdout, &stderr); exit != 0 {
-		t.Fatalf("help exited %d: %s", exit, &stderr)
-	}
-	if !strings.Contains(stdout.String(), "Usage: crake init") || stderr.Len() != 0 {
-		t.Errorf("got stdout %q, stderr %q", &stdout, &stderr)
+func TestHelpScreens(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, tc := range []struct {
+		args  []string
+		usage string
+	}{
+		{nil, "crake <command> [options]"},
+		{[]string{"init", "--help"}, "crake init [<name>]"},
+		{[]string{"help", "connections"}, "crake connections"},
+		{[]string{"preview", "--help"}, "crake preview <name>"},
+	} {
+		var stdout, stderr bytes.Buffer
+		exit := Run(context.Background(), tc.args, t.TempDir(), nil, &stdout, &stderr)
+		if exit != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), tc.usage) ||
+			!strings.Contains(stdout.String(), "https://github.com/jmurrah/crake/blob/main/README.md#") {
+			t.Errorf("args %v: exit %d, stdout %q, stderr %q", tc.args, exit, &stdout, &stderr)
+		}
 	}
 }
 
@@ -35,7 +45,7 @@ func TestInitRejectsInvalidInput(t *testing.T) {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			root := t.TempDir()
 			var stdout, stderr bytes.Buffer
-			exit := Run(context.Background(), tt.args, root, &stdout, &stderr)
+			exit := Run(context.Background(), tt.args, root, nil, &stdout, &stderr)
 			if exit != tt.code || stdout.Len() != 0 || stderr.Len() == 0 {
 				t.Fatalf("got exit %d, stdout %q, stderr %q", exit, &stdout, &stderr)
 			}
@@ -64,7 +74,7 @@ func TestInitPreservesExistingDestination(t *testing.T) {
 			}
 
 			var stdout, stderr bytes.Buffer
-			exit := Run(context.Background(), []string{"init", "existing"}, root, &stdout, &stderr)
+			exit := Run(context.Background(), []string{"init", "existing"}, root, nil, &stdout, &stderr)
 			if exit == 0 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "destination already exists") {
 				t.Fatalf("collision returned exit %d, stdout %q, stderr %q", exit, &stdout, &stderr)
 			}

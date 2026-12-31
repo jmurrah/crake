@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -12,13 +13,13 @@ jobs:
   cli:
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: stable
+          go-version-file: go.mod
           cache: false
       - name: Test Go CLI
         run: go test ./...
@@ -26,3 +27,32 @@ jobs:
         run: go vet ./...
       - name: Build Go CLI
         run: go build ./cmd/crake
+      - name: Verify the downloaded Crake build and offline provider tools
+        shell: pwsh
+        run: |
+          $name = if ($IsWindows) { "crake-bundle.exe" } else { "crake-bundle" }
+          $bundle = Join-Path $env:RUNNER_TEMP $name
+          go run ./internal/toolchain/releasebuild -output $bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CRAKE_CACHE_DIR = Join-Path $env:RUNNER_TEMP "crake-bundled-tools"
+          $env:HTTPS_PROXY = "http://127.0.0.1:9"
+          $env:HTTP_PROXY = $env:HTTPS_PROXY
+          $env:NO_PROXY = ""
+          & $bundle tools setup supabase vercel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $docs = & $bundle docs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $requiredDocs = @(
+            "supabase/llms-full.txt", "supabase/management-v1.openapi.json",
+            "supabase/management-v2.openapi.json", "vercel/llms-full.txt", "vercel/rest.openapi.json"
+          )
+          foreach ($file in $requiredDocs) {
+            if (!(Test-Path -LiteralPath (Join-Path $docs $file) -PathType Leaf)) {
+              throw "Missing bundled provider documentation $file"
+            }
+          }
+          foreach ($entry in Get-Content (Join-Path $docs "SHA256SUMS")) {
+            $expected, $relativePath = $entry -split '  ', 2
+            $actual = (Get-FileHash -LiteralPath (Join-Path $docs $relativePath) -Algorithm SHA256).Hash
+            if ($actual -ne $expected) { throw "Bundled docs checksum mismatch for $relativePath" }
+          }

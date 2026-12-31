@@ -26,6 +26,4 @@ Thumbs.db
 
 # Generated apps for local testing
 /.test-apps/
-
-# Misc files
-ROADMAP.md
+/internal/toolchain/release_assets/
