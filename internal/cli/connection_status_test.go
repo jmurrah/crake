@@ -32,25 +32,6 @@ func TestConnectionStatusReadsProjectDeclarations(t *testing.T) {
 	}
 }
 
-func TestConnectionStatusReadsExistingReceipts(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, ".crake-supabase-ref"), []byte("abcdefghijklmnopqrst\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(filepath.Join(root, ".vercel"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	receipt := "{\"Target\":{\"Team\":\"team_Example\",\"Project\":\"prj_Example\"},\"ID\":\"0123456789abcdef0123456789abcdef\",\"Database\":\"abcdefghijklmnopqrst\"}"
-	if err := os.WriteFile(filepath.Join(root, ".vercel", "crake-preview.json"), []byte(receipt), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var stdout, stderr bytes.Buffer
-	if exit := Run(context.Background(), []string{"connections", "--offline"}, root, nil, &stdout, &stderr); exit != 0 ||
-		!strings.Contains(stdout.String(), "supabase") || !strings.Contains(stdout.String(), "prj_Example") {
-		t.Fatalf("exit %d, stdout %q, stderr %q", exit, &stdout, &stderr)
-	}
-}
-
 func TestNamedConnectionStatus(t *testing.T) {
 	root := t.TempDir()
 	project := filepath.Join(root, "my-app")

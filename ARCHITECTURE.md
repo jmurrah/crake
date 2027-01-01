@@ -4,13 +4,11 @@ Crake is a Git-first Go CLI that coordinates application setup, service connecti
 
 ## Go and hosted-first delivery
 
-Guided init creates a Next.js App Router application with optional new Supabase and Vercel projects. When both providers are configured and the user chooses to deploy, guided init checks the database fixture in the first Production deployment. The separate Preview workflow uses a project with a ready Production baseline. Supabase supplies Postgres and the Data API, and the official Vercel CLI can deploy the local source before the app has a GitHub remote. This path keeps the first delivery focused on provider identity, readiness, application access, and recovery. The developer can also run the generated app locally with npm against the same disposable hosted project.
-
-Crake ships a Go binary for orchestration, with ordinary Go packages, standard library I/O, and macOS and Windows CLI checks. The task application's due-date exercise defines an important contract for repository discovery and repeatable local checks. See the [dependency register](docs/dependencies.md) for tool and library boundaries.
+The current CLI runs locally and supports the [guided init workflow](docs/init-onboarding.md), [connection status](docs/project-model.md#connections), and bundled provider tools and references. All other platform operations are future work unless explicitly marked implemented. See [dependencies](docs/dependencies.md) for the selected libraries and reuse decisions.
 
 ## Operating model
 
-The project goal is an open-source CLI that developers can run in their own checkout and extend with infrastructure they control. Hosted-first refers to the generated application's Supabase project and Vercel preview. The CLI runs locally and talks to those providers directly. Git stores reviewed intent, providers retain live resource state, and the developer or their existing release system owns credentials and changes.
+The project goal is an open-source CLI that developers can run in their own checkout and extend with infrastructure they control. Hosted-first refers to the generated application's Supabase project and Vercel Production deployment. The CLI runs locally and talks to those providers directly. Git stores reviewed intent, providers retain live resource state, and the developer or their existing release system owns credentials and changes.
 
 For automation, start with an interactive run or a manually dispatched CI job. A team can run a dedicated worker on a host it controls when private networking, long jobs, local inference, or residency requires it. The operator owns credentials, uptime, costs, and recovery. Select a host after testing access to the required services, isolation, and restart behavior. See [worker choices](docs/automation.md#model-and-worker-choices).
 
@@ -20,11 +18,10 @@ For automation, start with an interactive run or a manually dispatched CI job. A
 | --- | --- |
 | [`cmd/crake`](cmd/crake) | Process startup, signals, and exit. |
 | [`internal/workflows/initproject`](internal/workflows/initproject) | Creates and resumes a guided project from an authorized plan and owns its operation receipt and cleanup. |
-| [`internal/workflows/preview`](internal/workflows/preview) | Selects a hosting connection and invokes its preview adapter. |
-| [`internal/cli`](internal/cli) | Dispatch, help, and exit status. Command packages own arguments, prompts, and output for `init`, `preview`, and `connections`. |
-| [`internal/connections`](internal/connections) | Reads project connection declarations or local receipts and coordinates read-only status checks. |
-| [`internal/scaffold`](internal/scaffold) | Shared app destinations and file operations. `frameworks/nextjs` runs the upstream initializer and resolves App Router paths. |
-| [`internal/scaffold/providers`](internal/scaffold/providers) | App-specific service workflows, generated integration files, and recovery receipts. Supabase owns the database binding. Vercel uses that binding when deploying the Preview. |
+| [`internal/cli`](internal/cli) | Dispatch, help, and exit status. Command packages own arguments, prompts and presentation; use separate files in each package for configuration, forms, review and recovery as responsibilities grow. |
+| [`internal/connections`](internal/connections) | Reads authoritative project connection declarations and coordinates read-only status checks. |
+| [`internal/scaffold`](internal/scaffold) | Shared app destinations and file operations. The Next.js package runs the official initializer. |
+| [`internal/scaffold/providers`](internal/scaffold/providers) | App-specific service setup and generated integration files. Supabase owns its generated client and public settings; the initialization workflow composes them with hosting. |
 | [`internal/toolchain`](internal/toolchain) | Owns release pins, embedded provider CLI archives, verified extraction, and local reference bundles. |
 | [`internal/integrations`](internal/integrations) | One package per external system. Integrations handle service identity, supported APIs or CLIs, request and response handling, and provider errors. |
 
@@ -46,20 +43,13 @@ The CLI calls workflows and integration operations. App workflows compose framew
 | Release routing, approvals, deployment, or migration rollout | [Release and recovery](docs/release-and-recovery.md) | Failed and intended revisions, trusted owner, approval inputs, receipt and independent verification |
 | Resource ownership, OpenTofu, Score, Docker Compose, or AWS | [Infrastructure and workloads](docs/infrastructure.md) | Resource owner, target and backend, generated artifacts, permissions and compatibility |
 | Models, repair, workers, alerts, or job persistence | [Automation and observability](docs/automation.md) | Model and worker scope, evidence, budgets, durable state, authorization and closure |
+| Generated agent files or optional skills | [Agent files proposal](docs/agent-files.md) | Baseline instructions, catalog ownership, licensing, and collision behavior |
 | Add, change, or remove a tool or library | [Dependency register](docs/dependencies.md) | Adoption trigger, status, rationale, ownership, compatibility and test evidence |
 
 ## Milestones and evidence
 
-| Outcome | Evidence |
-| --- | --- |
-| Local scaffold | Fresh start runs the official Next.js initializer. A collision preserves the existing destination. Go builds and tests run on supported macOS and Windows targets. |
-| Hosted Supabase connection | The new app returns the expected fixture at `/api/smoke` using its newly provisioned project. A readiness failure resumes with the recorded ref. Diagnostics and app files exclude elevated credentials. |
-| Verified hosted preview | The selected Vercel team and project return a ready Preview URL that passes the same smoke check. Recovery after interruption reuses both provider IDs. |
-| Reviewable discovery and compatibility | An authorized existing checkout produces a repeatable map with provenance, visible access gaps, and a reproducible contract test. A second checkout can verify the proposed repair. |
-| Governed delivery and investigation | The appropriate owner reviews and executes a scoped change. Recovery tests demonstrate one effect or a blocked unknown. An investigation closes on independent recovery evidence. |
-
-See the [roadmap](ROADMAP.md) for the current checkout status and the proposed sequence for reaching these outcomes.
+The [roadmap](ROADMAP.md) owns delivery priorities and [verification](docs/development-and-verification.md) owns acceptance criteria. The longer-term milestones are repeatable, scoped discovery and compatibility analysis, followed by governed delivery and incident investigation.
 
 ## Applying the design to a change
 
-Before implementation, use the table above to read the applicable notes and dependency entries. Trace the normal path and the failure or recovery path. Name the tool, actor, target, data or state touched, and evidence required. When a PR is opened, put that rationale and the verification results in its description. Link the specific sections and explain how the change applies them. Update the notes in the same change when a decision changes. See the [contributor guidance](AGENTS.md) and [PR description template](.github/pull_request_template.md).
+Follow [contributor guidance](AGENTS.md) for implementation, research and review. Use the [PR description template](.github/pull_request_template.md) to link the applicable decisions and verification evidence.

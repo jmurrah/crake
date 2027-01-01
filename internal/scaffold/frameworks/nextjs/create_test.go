@@ -14,7 +14,7 @@ import (
 func TestInitRequiresNodeBeforeWriting(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("PATH", t.TempDir())
-	_, err := Create(context.Background(), root, "example", InstallOutput{}, nil)
+	_, err := Create(context.Background(), root, "example", DefaultConfig(), InstallOutput{})
 	if err == nil || !strings.Contains(err.Error(), "check Node.js") {
 		t.Fatalf("createApp returned %v, want missing Node.js error", err)
 	}
@@ -28,7 +28,7 @@ func TestCancelledInitLeavesNoDestination(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := Create(ctx, root, "example", InstallOutput{}, nil)
+	_, err := Create(ctx, root, "example", DefaultConfig(), InstallOutput{})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("createApp returned %v, want context.Canceled", err)
 	}
@@ -48,7 +48,7 @@ func TestInitFromCrakeCheckoutUsesTestApps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := Create(context.Background(), root, "sample-app", InstallOutput{}, nil)
+	_, err := Create(context.Background(), root, "sample-app", DefaultConfig(), InstallOutput{})
 	if err == nil || !strings.Contains(err.Error(), "destination already exists: "+destination) {
 		t.Fatalf("createApp returned %v, want collision at %s", err, destination)
 	}
@@ -84,7 +84,7 @@ printf '{"version":"16.5.4"}' > "$3/node_modules/next/package.json"
 		if debug {
 			install.Log = &logs
 		}
-		if _, err := Create(context.Background(), t.TempDir(), "example", install, nil); err != nil {
+		if _, err := Create(context.Background(), t.TempDir(), "example", DefaultConfig(), install); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(progress.String(), "Installing with create-next-app 16.5.3") ||

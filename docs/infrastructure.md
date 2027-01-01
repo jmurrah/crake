@@ -1,5 +1,7 @@
 # Infrastructure and workloads
 
+Future design: infrastructure adoption and workload orchestration are not implemented by the current CLI.
+
 Crake records the relation between logical intent, an infrastructure address, and a provider ID. A logical name can change while its resource stays the same. An engine address can move without replacement. Resolve provider IDs from the selected owner and record them where an operation needs them.
 
 ## Ownership and lifecycle

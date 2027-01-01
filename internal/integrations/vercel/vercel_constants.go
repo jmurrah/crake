@@ -6,23 +6,21 @@ import (
 )
 
 const (
-	TokenEnv   = "VERCEL_TOKEN"
-	TeamEnv    = "VERCEL_ORG_ID"
-	ProjectEnv = "VERCEL_PROJECT_ID"
-	BypassEnv  = "VERCEL_AUTOMATION_BYPASS_SECRET"
+	TokenEnv = "VERCEL_TOKEN"
 
-	apiURL         = "https://api.vercel.com"
+	productionTarget = "production"
+	teamsAPI         = "/v2/teams"
+	projectsAPI      = "/v9/projects"
+	projectListAPI   = "/v10/projects"
+	projectCreateAPI = "/v11/projects"
+
 	deploymentsAPI = "/v7/deployments"
 	attemptMeta    = "crakeAttempt"
-	databaseMeta   = "crakeSupabaseRef"
-	previewTarget  = "preview"
 	readyState     = "READY"
 	requestTimeout = 20 * time.Second
 	readyTimeout   = 5 * time.Minute
 	submitTimeout  = 5 * time.Minute
 	pollInterval   = 2 * time.Second
-	smokePath      = "/api/smoke"
-	smokeMessage   = "crake-ready"
 )
 
 var (
@@ -32,5 +30,5 @@ var (
 	projectID         = regexp.MustCompile("^prj_[A-Za-z0-9]+$")
 	deploymentAttempt = regexp.MustCompile("^[a-f0-9]{32}$")
 	deploymentID      = regexp.MustCompile("^dpl_[A-Za-z0-9]+$")
-	previewHost       = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}\\.vercel\\.app$")
+	productionHost    = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}\\.vercel\\.app$")
 )

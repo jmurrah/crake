@@ -2,6 +2,7 @@ package vercel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -22,7 +23,10 @@ func (s *Session) SubmitProduction(ctx context.Context, directory string, target
 	if s.token != "" {
 		cmd.Env = append(cmd.Env, TokenEnv+"="+s.token)
 	}
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Start(); err != nil {
+		return errors.Join(ErrSubmissionNotStarted, err)
+	}
+	if err := cmd.Wait(); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -31,12 +35,22 @@ func (s *Session) SubmitProduction(ctx context.Context, directory string, target
 	return nil
 }
 
+// ErrSubmissionNotStarted means the local CLI could not start and no request was sent.
+var ErrSubmissionNotStarted = errors.New("Vercel deployment command could not start")
+
+// UnresolvedDeployment means scoped inventory did not confirm the recorded attempt.
+type UnresolvedDeployment struct{ Attempt string }
+
+func (e *UnresolvedDeployment) Error() string {
+	return fmt.Sprintf("Vercel Production attempt %s is absent from the selected project's inventory; reconcile it before retrying", e.Attempt)
+}
+
 type ProductionResult struct {
 	URL    string
 	Failed bool
 }
 
-func (s *Session) WaitProduction(ctx context.Context, target Target, attempt string) (ProductionResult, error) {
+func (s *Session) WaitProduction(ctx context.Context, target Target, attempt string, submitted bool) (ProductionResult, error) {
 	if !target.Valid() || !deploymentAttempt.MatchString(attempt) {
 		return ProductionResult{}, fmt.Errorf("invalid Vercel production target or deployment attempt")
 	}
@@ -48,6 +62,9 @@ func (s *Session) WaitProduction(ctx context.Context, target Target, attempt str
 		match, err := s.productionAttempt(ctx, target, attempt)
 		if err != nil {
 			return ProductionResult{}, err
+		}
+		if match == nil && !submitted {
+			return ProductionResult{}, &UnresolvedDeployment{Attempt: attempt}
 		}
 		if match != nil {
 			switch match.State {
@@ -68,10 +85,28 @@ func (s *Session) WaitProduction(ctx context.Context, target Target, attempt str
 		}
 		select {
 		case <-ctx.Done():
+			if match == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return ProductionResult{}, &UnresolvedDeployment{Attempt: attempt}
+			}
 			return ProductionResult{}, fmt.Errorf("Vercel Production attempt %s is unverified: %w", attempt, ctx.Err())
 		case <-ticker.C:
 		}
 	}
+}
+
+// ConfirmAttemptAbsent checks inventory again after the operator reconciles a submission.
+func (s *Session) ConfirmAttemptAbsent(ctx context.Context, target Target, attempt string) error {
+	if !target.Valid() || !deploymentAttempt.MatchString(attempt) {
+		return fmt.Errorf("invalid Vercel production target or deployment attempt")
+	}
+	match, err := s.productionAttempt(ctx, target, attempt)
+	if err != nil {
+		return err
+	}
+	if match != nil {
+		return fmt.Errorf("Vercel now lists the recorded attempt; retry setup to reuse it")
+	}
+	return nil
 }
 
 // productionAttempt searches the selected project's deployments. The v7 list
@@ -126,7 +161,7 @@ func (s *Session) productionAlias(ctx context.Context, target Target, deployment
 	}
 	var name string
 	for _, alias := range result.Aliases {
-		if alias.Redirect == "" && previewHost.MatchString(alias.Alias) &&
+		if alias.Redirect == "" && productionHost.MatchString(alias.Alias) &&
 			(name == "" || len(alias.Alias) < len(name) || (len(alias.Alias) == len(name) && alias.Alias < name)) {
 			name = alias.Alias
 		}

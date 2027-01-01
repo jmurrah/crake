@@ -19,29 +19,6 @@ func RequireNodeApp(destination string) error {
 	return nil
 }
 
-// CheckStarterFile accepts a missing file or one with the expected contents.
-func CheckStarterFile(destination, name, contents string) error {
-	path := filepath.Join(destination, name)
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("existing path is not a regular file: %s", path)
-	}
-	current, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	if string(current) != contents {
-		return fmt.Errorf("existing file differs: %s", path)
-	}
-	return nil
-}
-
 // WriteStarterFile publishes complete files exclusively, so retries can reuse matching files.
 func WriteStarterFile(destination, name, contents string) error {
 	path := filepath.Join(destination, name)
@@ -60,6 +37,13 @@ func WriteStarterFile(destination, name, contents string) error {
 	}
 	if err := os.Link(file.Name(), path); err != nil {
 		if errors.Is(err, os.ErrExist) {
+			info, statErr := os.Lstat(path)
+			if statErr != nil {
+				return statErr
+			}
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("expected regular file: %s", path)
+			}
 			current, readErr := os.ReadFile(path)
 			if readErr != nil {
 				return readErr

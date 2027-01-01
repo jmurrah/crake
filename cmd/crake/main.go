@@ -19,7 +19,7 @@ func execute() int {
 	defer stop()
 
 	var terminal *os.File
-	if term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stderr.Fd()) {
+	if (term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stderr.Fd())) {
 		terminal = os.Stdin
 	}
 	return cli.Run(ctx, os.Args[1:], ".", terminal, os.Stdout, os.Stderr)

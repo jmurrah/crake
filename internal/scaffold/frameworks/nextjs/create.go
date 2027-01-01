@@ -2,6 +2,7 @@ package nextjs
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,17 +13,14 @@ import (
 	"github.com/jmurrah/crake/internal/scaffold"
 )
 
-// Create initializes an app and returns its absolute destination. The optional check runs before writes.
-func Create(ctx context.Context, root, name string, install InstallOutput, check func() error) (string, error) {
-	return create(ctx, root, name, install, check, nil)
-}
+//go:embed templates/AGENTS.md
+var agentsInstructions string
 
-// CreateTracked records a reserved directory if the initializer leaves partial files.
-func CreateTracked(ctx context.Context, root, name string, install InstallOutput, recordPartial func(string) error) (string, error) {
-	return create(ctx, root, name, install, nil, recordPartial)
-}
-
-func create(ctx context.Context, root, name string, install InstallOutput, check func() error, recordPartial func(string) error) (string, error) {
+// Create runs the official initializer.
+func Create(ctx context.Context, root, name string, config Config, install InstallOutput) (string, error) {
+	if err := config.Validate(); err != nil {
+		return "", err
+	}
 	destination, target, err := scaffold.Destination(root, name)
 	if err != nil {
 		return "", err
@@ -35,11 +33,6 @@ func create(ctx context.Context, root, name string, install InstallOutput, check
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	if check != nil {
-		if err := check(); err != nil {
-			return "", err
-		}
-	}
 	if _, err := exec.LookPath(nodeExecutable); err != nil {
 		return "", fmt.Errorf("check Node.js: make node available on PATH. %s: %w", nodeInstallHelp, err)
 	}
@@ -51,6 +44,9 @@ func create(ctx context.Context, root, name string, install InstallOutput, check
 	npm, err := exec.LookPath(npmExecutable)
 	if err != nil {
 		return "", fmt.Errorf("check npm: %s: %w", nodeInstallHelp, err)
+	}
+	if _, err := exec.LookPath(config.PackageManager); err != nil {
+		return "", fmt.Errorf("check %s: choose npm or install %s (%s): %w", config.PackageManager, config.PackageManager, config.managerGuide(), err)
 	}
 
 	var version string
@@ -73,33 +69,18 @@ func create(ctx context.Context, root, name string, install InstallOutput, check
 		return "", err
 	}
 	if err := install.stage(ctx, "Installing with create-next-app "+version, func(ctx context.Context) (string, error) {
-		if err := runInitializer(ctx, npx, root, target, version, install.Log); err != nil {
+		if err := runInitializer(ctx, npx, root, target, version, config, install.Log); err != nil {
 			return "", err
+		}
+		if err := scaffold.WriteStarterFile(destination, "AGENTS.md", agentsInstructions); err != nil {
+			return "", fmt.Errorf("write app AGENTS.md: %w", err)
 		}
 		return installedVersion(destination, version), nil
 	}); err != nil {
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		if cleanupErr := os.Remove(destination); cleanupErr != nil && !errors.Is(cleanupErr, fs.ErrNotExist) {
-			if recordPartial != nil {
-				err = errors.Join(err, recordPartial(destination))
-			}
-			return "", fmt.Errorf("run create-next-app (files remain at %s): %w", destination, install.diagnose(err))
-		}
-		return "", fmt.Errorf("run create-next-app: %w", install.diagnose(err))
+		return "", fmt.Errorf("run create-next-app at %s (inspect any files left there): %w", destination, install.diagnose(err))
 	}
-
 	return destination, nil
-}
-
-// AppRouterDir returns the generated App Router directory relative to the app root.
-func AppRouterDir(destination string) (string, error) {
-	nested := filepath.Join(sourceDir, appDir)
-	if _, err := os.Stat(filepath.Join(destination, nested)); err == nil {
-		return nested, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
-	return appDir, nil
 }

@@ -14,17 +14,8 @@ type Printer struct{ out io.Writer }
 
 func New(out io.Writer) Printer { return Printer{out: out} }
 
-const (
-	accentDark  = "#C856FF"
-	accentLight = "#952CC4"
-)
-
-func Accent(dark bool) color.Color {
-	if dark {
-		return lipgloss.Color(accentDark)
-	}
-	return lipgloss.Color(accentLight)
-}
+// Accent uses the terminal's cyan palette, as in the Zsh prompt.
+func Accent(_ bool) color.Color { return lipgloss.Color("6") }
 
 func (p Printer) marker(text, color string) string {
 	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
@@ -38,7 +29,7 @@ func (p Printer) Section(text string) {
 		p.Line(text)
 		return
 	}
-	p.Line(lipgloss.NewStyle().Bold(true).Render(text))
+	p.Line(lipgloss.NewStyle().Foreground(Accent(true)).Bold(true).Render(text))
 }
 func (p Printer) Line(text string) { lipgloss.Fprintln(p.out, text) }
 func (p Printer) Blank()           { p.Line("") }

@@ -11,11 +11,7 @@ import (
 	"regexp"
 	"slices"
 
-	supabaseapi "github.com/jmurrah/crake/internal/integrations/supabase"
-	vercelapi "github.com/jmurrah/crake/internal/integrations/vercel"
 	"github.com/jmurrah/crake/internal/scaffold"
-	supabase "github.com/jmurrah/crake/internal/scaffold/providers/supabase"
-	vercel "github.com/jmurrah/crake/internal/scaffold/providers/vercel"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -28,15 +24,12 @@ const (
 var (
 	connectionName = regexp.MustCompile("^[a-z][a-z0-9_-]{0,63}$")
 	identifier     = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
-	envName        = regexp.MustCompile("^[A-Z_][A-Z0-9_]*$")
 )
 
 type Connection struct {
-	Provider  string   `yaml:"provider"`
-	ProjectID string   `yaml:"project_id"`
-	Account   string   `yaml:"account"`
-	AuthEnv   string   `yaml:"auth_env,omitempty"`
-	Scope     []string `yaml:"scope,omitempty"`
+	Provider  string `yaml:"provider"`
+	ProjectID string `yaml:"project_id"`
+	Account   string `yaml:"account"`
 }
 
 type NamedConnection struct {
@@ -54,21 +47,10 @@ type manifest struct {
 	Version     int                   `yaml:"version"`
 	Project     projectIdentity       `yaml:"project"`
 	Connections map[string]Connection `yaml:"connections"`
-	// Resources is inventory only. Commands resolve targets from Connections.
-	Resources map[string]ProjectTarget `yaml:"resources,omitempty"`
 }
 
-// Read uses the project manifest when present, otherwise the current scaffold receipts.
+// Read returns declared connections, or nil when the manifest is absent.
 func Read(directory string) ([]NamedConnection, error) {
-	entries, err := ReadDeclared(directory)
-	if entries == nil && err == nil {
-		return readReceipts(directory)
-	}
-	return entries, err
-}
-
-// ReadDeclared returns nil when the manifest is absent.
-func ReadDeclared(directory string) ([]NamedConnection, error) {
 	dir, err := os.Stat(directory)
 	if err != nil || !dir.IsDir() {
 		return nil, fmt.Errorf("project directory is unavailable: %s", directory)
@@ -130,9 +112,8 @@ func ReadDeclared(directory string) ([]NamedConnection, error) {
 			return nil, fmt.Errorf("invalid connection name in %s", manifestFile)
 		}
 		if !connectionName.MatchString(connection.Provider) || !identifier.MatchString(connection.ProjectID) ||
-			(connection.Account != "" && !identifier.MatchString(connection.Account)) ||
-			(connection.AuthEnv != "" && !envName.MatchString(connection.AuthEnv)) {
-			entry.Problem = "invalid connection name, provider, project ID, or auth_env"
+			(connection.Account != "" && !identifier.MatchString(connection.Account)) {
+			entry.Problem = "invalid connection name, provider, project ID, or account"
 		}
 		result = append(result, entry)
 	}
@@ -156,44 +137,11 @@ func validateNode(node *yaml.Node) error {
 	return nil
 }
 
-func readReceipts(directory string) ([]NamedConnection, error) {
-	var result []NamedConnection
-	ref, err := supabase.ReadProjectRef(directory)
-	if err == nil {
-		result = append(result, NamedConnection{Name: "supabase", Connection: Connection{
-			Provider: "supabase", ProjectID: ref, AuthEnv: supabaseapi.AccessTokenEnv,
-		}})
-	} else if !errors.Is(err, os.ErrNotExist) {
-		result = append(result, NamedConnection{Name: "supabase", Connection: Connection{Provider: "supabase"}, Problem: "invalid Supabase receipt"})
-	}
-	target, err := vercel.ReadTarget(directory)
-	if err == nil {
-		result = append(result, NamedConnection{Name: "vercel", Connection: Connection{
-			Provider: "vercel", ProjectID: target.Project, Account: target.Team, AuthEnv: vercelapi.TokenEnv,
-		}})
-	} else if !errors.Is(err, os.ErrNotExist) {
-		result = append(result, NamedConnection{Name: "vercel", Connection: Connection{Provider: "vercel"}, Problem: "invalid Vercel receipt"})
-	}
-	return result, nil
-}
-
-// ProjectTarget is the credential-free metadata written by guided init.
-type ProjectTarget struct {
-	Provider  string `yaml:"provider"`
-	ProjectID string `yaml:"project_id"`
-	Account   string `yaml:"account"`
-}
-
 // WriteNew records verified targets and app bindings without replacing edits.
-func WriteNew(directory, name string, bindings, resources map[string]ProjectTarget) error {
-	config := struct {
-		Version     int                      `yaml:"version"`
-		Project     projectIdentity          `yaml:"project"`
-		Connections map[string]ProjectTarget `yaml:"connections"`
-		Resources   map[string]ProjectTarget `yaml:"resources,omitempty"`
-	}{
+func WriteNew(directory, name string, bindings map[string]Connection) error {
+	config := manifest{
 		Version: manifestVersion, Project: projectIdentity{ID: name, Name: name},
-		Connections: bindings, Resources: resources,
+		Connections: bindings,
 	}
 	data, err := yaml.Marshal(config)
 	if err != nil {

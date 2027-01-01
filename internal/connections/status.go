@@ -61,7 +61,10 @@ var verifiers = map[string]verifier{
 			return ""
 		},
 		check: func(ctx context.Context, c Connection, token string) (State, string, error) {
-			err := vercelapi.New(token).ProjectStatus(ctx, vercelapi.Target{Team: c.Account, Project: c.ProjectID})
+			session, err := vercelapi.OpenSession(ctx, token)
+			if err == nil {
+				err = session.VerifyProject(ctx, vercelapi.Target{Team: c.Account, Project: c.ProjectID})
+			}
 			return Verified, "project read access confirmed", err
 		},
 	},
@@ -85,29 +88,16 @@ func Check(ctx context.Context, entries []NamedConnection, offline bool, getenv 
 		case !supported:
 			result.State, result.Detail = Unsupported, "no read-only verifier for this provider"
 		default:
-			authEnv := entry.AuthEnv
-			if authEnv == "" {
-				authEnv = adapter.authEnv
-			}
-			token := strings.TrimSpace(getenv(authEnv))
-			if token == "" {
-				result.State, result.Detail = NeedsCredentials, "set "+authEnv
-				if entry.Provider == "vercel" && entry.AuthEnv == "" {
-					session, err := vercelapi.OpenSession(ctx, "")
-					if err == nil {
-						err = session.VerifyProject(ctx, vercelapi.Target{Team: entry.Account, Project: entry.ProjectID})
-					}
-					if err == nil {
-						result.State, result.Detail = Verified, "project read access confirmed with the Vercel CLI session"
-					} else {
-						result.Detail = "use a Vercel CLI session or set " + authEnv + ": " + err.Error()
-					}
-				}
+			token := strings.TrimSpace(getenv(adapter.authEnv))
+			if token == "" && entry.Provider == "supabase" {
+				result.State, result.Detail = NeedsCredentials, "set "+adapter.authEnv
 				break
 			}
 			state, detail, err := adapter.check(ctx, entry.Connection, token)
 			if err == nil {
 				result.State, result.Detail = state, detail
+			} else if errors.Is(err, vercelapi.ErrSignInRequired) {
+				result.State, result.Detail = NeedsCredentials, "sign in with the Vercel CLI or set "+adapter.authEnv
 			} else if _, denied := errors.AsType[*integrations.AccessDenied](err); denied {
 				result.State, result.Detail = NeedsAccess, err.Error()
 			} else {

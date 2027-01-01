@@ -9,7 +9,6 @@ import (
 
 	"github.com/jmurrah/crake/internal/cli/commands/connection"
 	"github.com/jmurrah/crake/internal/cli/commands/initapp"
-	"github.com/jmurrah/crake/internal/cli/commands/preview"
 	"github.com/jmurrah/crake/internal/cli/internal/command"
 	"github.com/jmurrah/crake/internal/cli/internal/terminal"
 	"github.com/jmurrah/crake/internal/integrations"
@@ -26,14 +25,10 @@ func Run(ctx context.Context, args []string, root string, terminal *os.File, std
 	}
 	if len(args) == 2 && isHelp(args[1]) {
 		switch args[0] {
-		case commandInit, commandPreview, commandConnections, commandTools, commandDocs:
+		case commandInit, commandConnections, commandTools, commandDocs:
 			printHelp(stdout, args[0])
 			return exitSuccess
 		}
-	}
-	if len(args) == 2 && args[0] == commandConnections && isHelp(args[1]) {
-		printHelp(stdout, commandConnections)
-		return exitSuccess
 	}
 
 	var err error
@@ -43,9 +38,7 @@ func Run(ctx context.Context, args []string, root string, terminal *os.File, std
 	case commandDocs:
 		err = exportDocs(args[1:], stdout)
 	case commandInit:
-		err = initapp.Run(ctx, args[1:], root, terminal, stdout, stderr)
-	case commandPreview:
-		err = preview.Run(ctx, args[1:], root, stdout, stderr)
+		err = initapp.Run(ctx, args[1:], root, terminal, stderr)
 	case commandConnections:
 		err = connection.Run(ctx, args[1:], root, stdout)
 	default:

@@ -6,6 +6,7 @@ description: Research existing tools before implementing reusable behavior in Cr
 # Crake project structure
 
 Start with the [architecture map](../../../ARCHITECTURE.md#cli-and-workflow-boundaries). Trace the actual caller and decide who owns the behavior, state, and tests before creating or moving files.
+Split large files by responsibility within their existing package before adding packages or abstractions. Add a boundary only for a current caller and distinct responsibility.
 
 ## Research before implementation
 
@@ -18,21 +19,9 @@ Public references include [ECC search-first](https://github.com/affaan-m/ECC/blo
 
 ## Place new code by ownership
 
-| Responsibility | Location |
-| --- | --- |
-| Process startup, signals, and exit | `cmd/crake` |
-| CLI dispatch, global help, and exit codes | `internal/cli` |
-| Command arguments, prompts, and terminal output | `internal/cli/commands/<command>` |
-| Shared app destinations and file operations | `internal/scaffold` |
-| Official initializer and generated project layout | `internal/scaffold/frameworks/<framework>` |
-| App-specific provisioning, bindings, templates, and recovery receipts | `internal/scaffold/providers/<provider>` |
-| External service identity, authentication, APIs, CLI subprocesses, and response handling | `internal/integrations/<name>` |
-
-The CLI calls the relevant workflow or integration operation. App workflows compose framework packages and integrations. Framework packages can use shared scaffold operations. Integrations stay independent of the CLI and scaffold so other workflows can reuse them.
-
-Use the external system as the package boundary. AWS or GCP can each own capabilities across infrastructure, databases, secrets, and telemetry. Split by service once real callers justify it. A new adapter belongs under integrations as soon as there is a supported operation to implement. Add an app workflow only when the integration participates in app setup or deployment. Keep discovery, observability, and other cross-system coordination with the workflow that owns it. See the [integration catalog](../../../docs/integrations.md#integration-scope).
-
-A frontend framework gets a sibling of `nextjs` when it has an official initializer and a supported app workflow. Keep private templates with the workflow that produces them. For example, Supabase owns its migration and the route that reads its fixture. Next.js owns resolution of the App Router directory.
+- Use the [architecture ownership map](../../../ARCHITECTURE.md#cli-and-workflow-boundaries) as the authority for package boundaries. Keep CLI presentation, app generation, provider calls, and workflow coordination with their named owners. Use the [integration catalog](../../../docs/integrations.md#integration-scope) for provider scope.
+- Put guided init orchestration, recovery receipts, and confirmed cloud cleanup in `internal/workflows/initproject`. Keep generated Supabase browser client files and public `.env.local` settings in `internal/scaffold/providers/supabase`; the workflow installs the SDK and coordinates provider readiness and hosting. See [guided init](../../../docs/init-onboarding.md) and [Supabase](../../../docs/providers/supabase.md#supported-today).
+- Keep private templates with the package that produces them. Add a framework or integration package only for a supported operation with a distinct owner and caller.
 
 ## Check the boundary
 

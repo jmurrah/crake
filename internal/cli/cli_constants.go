@@ -7,7 +7,6 @@ const (
 	flagDebug       = "--debug"
 
 	commandInit        = "init"
-	commandPreview     = "preview"
 	commandHelp        = "help"
 	commandConnections = "connections"
 

@@ -52,10 +52,35 @@ func resolveInitializer(ctx context.Context, npm, root string, log io.Writer) (s
 	return version, nil
 }
 
-func runInitializer(ctx context.Context, npx, root, target, version string, log io.Writer) error {
-	command := initializerCommand(ctx, npx, root, "--yes", nextInitializerPackage+"@"+version, target, "--ts", "--app", "--use-npm", "--yes", "--disable-git")
+func runInitializer(ctx context.Context, npx, root, target, version string, config Config, log io.Writer) error {
+	args := append([]string{"--yes", nextInitializerPackage + "@" + version, target}, config.arguments()...)
+	command := initializerCommand(ctx, npx, root, args...)
 	command.Stdout, command.Stderr = log, log
 	return command.Run()
+}
+
+// InstallPackages adds dependencies using the app's selected package manager.
+func InstallPackages(ctx context.Context, destination string, config Config, install InstallOutput, packages ...string) error {
+	if err := config.Validate(); err != nil {
+		return err
+	}
+	manager, err := exec.LookPath(config.PackageManager)
+	if err != nil {
+		return fmt.Errorf("check %s: %w", config.PackageManager, err)
+	}
+	verb := "add"
+	if config.PackageManager == NPM {
+		verb = "install"
+	}
+	err = install.stage(ctx, "Installing Supabase SDK with "+config.PackageManager, func(ctx context.Context) (string, error) {
+		command := initializerCommand(ctx, manager, destination, append([]string{verb}, packages...)...)
+		command.Stdout, command.Stderr = install.Log, install.Log
+		return "Supabase SDK installed", command.Run()
+	})
+	if err != nil {
+		return install.diagnose(err)
+	}
+	return nil
 }
 
 func installedVersion(destination, initializerVersion string) string {

@@ -37,9 +37,6 @@ func setupTools(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(tools) == 0 {
 		return command.UsageError("select at least one managed tool")
 	}
-	if _, err := toolchain.ExportDocs(); err != nil {
-		return err
-	}
 	ui := terminal.New(stderr)
 	for _, tool := range tools {
 		label := tool.Name + " " + tool.Version

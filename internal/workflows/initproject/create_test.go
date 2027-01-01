@@ -10,14 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/jmurrah/crake/internal/connections"
 	supabaseapi "github.com/jmurrah/crake/internal/integrations/supabase"
 	"github.com/jmurrah/crake/internal/integrations/vercel"
+	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
 	"github.com/jmurrah/crake/internal/toolchain"
 )
 
@@ -35,7 +35,6 @@ func TestRetryReusesBothProjectsAndDeploysAgainAfterBuildFailure(t *testing.T) {
 	t.Setenv("CRAKE_FIXTURE_DIR", root)
 
 	creates := 0
-	migrated := false
 	mockProvider(t, func(r *http.Request) (int, string) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/organizations/fixture/projects":
@@ -56,21 +55,6 @@ func TestRetryReusesBothProjectsAndDeploysAgainAfterBuildFailure(t *testing.T) {
 			return 200, `[{"name":"db","status":"ACTIVE_HEALTHY","healthy":true},{"name":"rest","status":"ACTIVE_HEALTHY","healthy":true}]`
 		case "GET /v1/projects/abcdefghijklmnopqrst/api-keys":
 			return 200, `[{"type":"publishable","api_key":"sb_publishable_fixture"}]`
-		case "GET /v1/projects/abcdefghijklmnopqrst/database/migrations":
-			if migrated {
-				return 200, `[{"name":"crake_smoke_fixture","version":"20260829120000"}]`
-			}
-			return 200, "[]"
-		case "POST /v1/projects/abcdefghijklmnopqrst/database/migrations":
-			migrated = true
-			return 201, "{}"
-		case "GET /rest/v1/crake_smoke":
-			if r.Header.Get("apikey") != "sb_publishable_fixture" {
-				t.Error("fixture request used the wrong application key")
-			}
-			return 200, `[{"message":"crake-ready"}]`
-		case "GET /api/smoke":
-			return 200, `{"message":"crake-ready"}`
 		default:
 			t.Fatalf("unexpected provider request to %s %s", r.Method, r.URL)
 			return 500, "{}"
@@ -81,7 +65,12 @@ func TestRetryReusesBothProjectsAndDeploysAgainAfterBuildFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	setup := Setup{Root: root, Database: supabaseapi.New("private-pat"), DatabasePassword: "private-password", Hosting: session, Progress: func(string) {}}
-	state, err := New(root, Plan{Name: "new-app", Organization: "fixture", Region: "us-east-1", Team: "team_Fixture"})
+	var stages []Stage
+	setup.Stage = func(stage Stage, work func() error) error {
+		stages = append(stages, stage)
+		return work()
+	}
+	state, err := New(root, Plan{Name: "new-app", Next: nextjs.DefaultConfig(), Organization: "fixture", Region: "us-east-1", Team: "team_Fixture", DeployNow: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +84,11 @@ func TestRetryReusesBothProjectsAndDeploysAgainAfterBuildFailure(t *testing.T) {
 	if err := state.Run(ctx, setup); err != nil {
 		t.Fatal(err)
 	}
+	wantStages := []Stage{AppStage, DatabaseStage, DatabaseConfigStage, HostingStage, DeploymentStage}
+	wantStages = append(wantStages, wantStages[2:]...)
+	if !slices.Equal(stages, wantStages) {
+		t.Fatalf("stages = %v, want %v", stages, wantStages)
+	}
 	if creates != 1 || state.DeploymentURL != "https://fixture.vercel.app" {
 		t.Fatalf("created %d Supabase projects, production URL %q", creates, state.DeploymentURL)
 	}
@@ -105,6 +99,9 @@ func TestRetryReusesBothProjectsAndDeploysAgainAfterBuildFailure(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(root, "project-body"))
 	if err != nil || !strings.Contains(string(body), "sb_publishable_fixture") || strings.Contains(string(body), "private-") {
 		t.Fatalf("expected only the publishable key in Vercel settings, read error %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(state.Destination(), "lib/supabase/browser.ts")); err != nil || !strings.Contains(string(data), "@supabase/supabase-js") {
+		t.Fatalf("missing client: %v", err)
 	}
 	manifest, err := os.ReadFile(filepath.Join(state.Destination(), "platform.yaml"))
 	if err != nil {
@@ -121,100 +118,49 @@ func TestRetryReusesBothProjectsAndDeploysAgainAfterBuildFailure(t *testing.T) {
 	}
 }
 
-func TestGuidedInitCanLeaveConfigurationOrDeploymentForLater(t *testing.T) {
+func TestGuidedInitCanSkipProvidersOrDeferDeployment(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("provider CLI stand-in uses a POSIX shell")
+		t.Skip("provider CLI stand-in uses POSIX shell")
 	}
-	for _, tc := range []struct {
-		name      string
-		hosting   SetupMode
-		wantHosts int
-	}{
-		{name: "create both projects only", hosting: CreateOnly, wantHosts: 0},
-		{name: "configure hosting without deploying", hosting: ConfigureNow, wantHosts: 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+	for _, team := range []string{"", "team_Fixture"} {
+		t.Run(team+"-manual", func(t *testing.T) {
 			root := t.TempDir()
 			installStubs(t, root)
 			t.Setenv("CRAKE_FIXTURE_DIR", root)
-
-			var generatedPassword string
-			mockProvider(t, func(r *http.Request) (int, string) {
-				switch r.Method + " " + r.URL.Path {
-				case "GET /v1/organizations/fixture/projects":
-					return 200, `{"projects":[],"pagination":{"offset":0,"count":0}}`
-				case "POST /v1/projects":
-					var body struct {
-						Password string `json:"db_pass"`
-					}
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Password) < 24 {
-						t.Fatal("Supabase did not receive a generated password")
-					}
-					generatedPassword = body.Password
-					return 201, `{"ref":"abcdefghijklmnopqrst"}`
-				case "GET /v1/projects/abcdefghijklmnopqrst":
-					return 200, `{"ref":"abcdefghijklmnopqrst","organization_slug":"fixture","status":"COMING_UP"}`
-				default:
-					t.Fatalf("create-only attempted to configure the Supabase project: %s %s", r.Method, r.URL.Path)
-					return 500, "{}"
+			mockProvider(t, func(r *http.Request) (int, string) { t.Fatalf("unexpected request to %s", r.URL); return 500, "{}" })
+			plan := Plan{Name: "new-app", Next: nextjs.DefaultConfig(), Team: team}
+			setup := Setup{Root: root, Progress: func(string) {}}
+			if team != "" {
+				session, err := vercel.OpenSession(t.Context(), "")
+				if err != nil {
+					t.Fatal(err)
 				}
-			})
-			session, err := vercel.OpenSession(ctx, "")
+				setup.Hosting = session
+			}
+			state, err := New(root, plan)
 			if err != nil {
 				t.Fatal(err)
 			}
-			state, err := New(root, Plan{
-				Name: "new-app", Organization: "fixture", Region: "us-east-1", Team: "team_Fixture",
-				DatabaseSetup: CreateOnly, HostingSetup: tc.hosting,
-			})
-			if err != nil {
+			if err := state.Run(t.Context(), setup); err != nil {
 				t.Fatal(err)
 			}
-			// Resume the saved plan to exercise the same choices after interruption.
-			state, err = Load(root, "new-app")
+			entries, err := connections.Read(state.Destination())
 			if err != nil {
-				t.Fatal(err)
-			}
-			setup := Setup{Root: root, Database: supabaseapi.New("token"), Hosting: session, Progress: func(string) {}}
-			if err := state.Run(ctx, setup); err != nil {
 				t.Fatal(err)
 			}
 			history, err := os.ReadFile(filepath.Join(root, "calls"))
-			if err != nil || string(history) != "create\n" {
-				t.Fatalf("expected only Vercel create, got %q, read error %v", history, err)
-			}
-			body, err := os.ReadFile(filepath.Join(root, "project-body"))
-			if err != nil || strings.Contains(string(body), "environmentVariables") {
-				t.Fatalf("the Vercel project received unexpected app settings, read error %v", err)
-			}
-			manifest, err := os.ReadFile(filepath.Join(state.Destination(), "platform.yaml"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if generatedPassword == "" || strings.Contains(string(manifest), generatedPassword) {
-				t.Fatal("generated password leaked into platform.yaml or was absent from the provider request")
-			}
-			var inventory struct {
-				Resources map[string]connections.Connection
-			}
-			if err := yaml.Unmarshal(manifest, &inventory); err != nil {
-				t.Fatal(err)
-			}
-			if inventory.Resources["database"].ProjectID != "abcdefghijklmnopqrst" {
-				t.Fatal("Supabase project ref is missing from manual setup inventory")
-			}
-			if tc.hosting == CreateOnly && inventory.Resources["hosting"].ProjectID != "prj_Fixture" {
-				t.Fatal("Vercel project ID is missing from manual setup inventory")
-			}
-			bindings, err := connections.Read(state.Destination())
-			if err != nil || len(bindings) != tc.wantHosts || (tc.wantHosts == 1 && bindings[0].ProjectID != "prj_Fixture") {
-				t.Fatalf("unexpected active bindings %+v, error %v", bindings, err)
-			}
-			for _, name := range []string{".env.local", ".crake-supabase-ref", "app/api/smoke/route.ts"} {
-				if _, err := os.Lstat(filepath.Join(state.Destination(), name)); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("manual database setup left %s, stat error %v", name, err)
+			if team == "" {
+				if state.Started() {
+					t.Fatal("local setup created a recovery identity")
 				}
+				if _, err := os.Stat(state.receipt); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("unexpected local setup record")
+				}
+				if len(entries) != 0 || !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("no provider should be created: %v, %s, %v", entries, history, err)
+				}
+			} else if len(entries) != 1 || entries[0].ProjectID != "prj_Fixture" || string(history) != "create\n" || err != nil {
+				t.Fatalf("expected configured hosting without deployment: %v, %s, %v", entries, history, err)
 			}
 		})
 	}
@@ -240,11 +186,12 @@ func TestUnconfirmedCreateIsCheckedBeforeAnotherWrite(t *testing.T) {
 			return 500, "{}"
 		}
 	})
-	state, err := New(root, Plan{Name: "new-app", Organization: "fixture"})
+	state, err := New(root, Plan{Name: "new-app", Next: nextjs.DefaultConfig(), Organization: "fixture"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	setup := Setup{Database: supabaseapi.New("fixture"), Progress: func(string) {}}
+	state.ID = newAttemptID()
 	if err := state.setupDatabase(ctx, setup); err == nil {
 		t.Fatal("expected an unconfirmed response")
 	}
@@ -289,49 +236,52 @@ func TestCleanupDeletesOnlyRecordedResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := New(root, Plan{Name: "new-app", Organization: "fixture", Team: "team_Fixture"})
+	state, err := New(root, Plan{Name: "new-app", Next: nextjs.DefaultConfig(), Organization: "fixture", Team: "team_Fixture"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	state.ID = newAttemptID()
 	state.DatabaseRef, state.HostingProject = "abcdefghijklmnopqrst", "prj_Fixture"
+	if err := state.save(); err != nil {
+		t.Fatal(err)
+	}
+	state, err = Load(root, state.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Cleanup(ctx, Setup{Hosting: session, Progress: func(string) {}}); err == nil || !strings.Contains(err.Error(), "Supabase session") {
+		t.Fatalf("expected missing Supabase session to block cleanup: %v", err)
+	}
+	if state.CleanupStarted || deleted != 0 {
+		t.Fatal("cleanup started without required session")
+	}
+	if _, err := os.Stat(filepath.Join(root, "calls")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("Vercel was contacted for deletion before checking sessions")
+	}
 	if err := os.Mkdir(state.Destination(), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(state.Destination(), ownerFile), []byte(state.ID+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	local := filepath.Join(state.Destination(), "user.ts")
+	if err := os.WriteFile(local, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := state.Cleanup(ctx, Setup{Database: supabaseapi.New("fixture"), Hosting: session, Progress: func(string) {}}); err != nil {
 		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(local); err != nil || string(data) != "keep" {
+		t.Fatal("cleanup changed local code")
 	}
 	history, err := os.ReadFile(filepath.Join(root, "calls"))
 	if err != nil || string(history) != "delete\n" || deleted != 1 {
 		t.Fatalf("expected one deletion per provider, got Supabase %d and Vercel %q, read error %v", deleted, history, err)
 	}
-	for _, path := range []string{state.Destination(), state.receipt} {
+	for _, path := range []string{filepath.Join(state.Destination(), ownerFile), state.receipt} {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("cleanup left %s: %v", path, err)
 		}
-	}
-}
-
-func TestCleanupPreservesUnownedLocalFiles(t *testing.T) {
-	root := t.TempDir()
-	state, err := New(root, Plan{Name: "new-app"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(state.Destination(), 0755); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(state.Destination(), "keep.txt")
-	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.Cleanup(context.Background(), Setup{Progress: func(string) {}}); err == nil {
-		t.Fatal("cleanup accepted an unowned directory")
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -358,10 +308,6 @@ func installStubs(t *testing.T, root string) {
 		"npm":  `printf '"16.0.0"\n'`,
 		"npx":  `printf '{}\n' > "$3/package.json"`,
 		"vercel": `
-case "$*" in
-  "deploy --help") echo --project; exit 0;;
-  "api --help") echo --confirm-name; exit 0;;
-esac
 case "$1:$2" in
   api:/v10/projects\?search=*)
     echo '{"projects":[],"pagination":{"next":null}}';;
@@ -379,6 +325,7 @@ case "$1:$2" in
       *) echo '{"id":"prj_Fixture","accountId":"team_Fixture"}';;
     esac;;
   api:/v7/deployments\?limit=100\&projectId=prj_Fixture)
+    if [ ! -f "$CRAKE_FIXTURE_DIR/attempt" ]; then echo '{"deployments":[],"pagination":{"next":null}}'; exit 0; fi
     attempt="$(sed -n 's/.*--meta crakeAttempt=\([a-f0-9]*\).*/\1/p' "$CRAKE_FIXTURE_DIR/attempt")"
     [ -n "$attempt" ] || exit 1
     state=ERROR
@@ -409,5 +356,106 @@ esac
 		if err := os.WriteFile(path, []byte(fmt.Sprintf("#!/bin/sh\n%s\n", body)), 0755); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestUnresolvedDeploymentRequiresReconciliation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("provider stand-in uses POSIX shell")
+	}
+	root := t.TempDir()
+	installStubs(t, root)
+	t.Setenv("CRAKE_FIXTURE_DIR", root)
+	session, err := vercel.OpenSession(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := New(root, Plan{Name: "new-app", Team: "team_Fixture", Next: nextjs.DefaultConfig(), DeployNow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.ID = newAttemptID()
+	state.HostingProject, state.DeploymentAttempt = "prj_Fixture", newAttemptID()
+	if err := state.save(); err != nil {
+		t.Fatal(err)
+	}
+	var unresolved *vercel.UnresolvedDeployment
+	if err := state.deployHosting(t.Context(), Setup{Hosting: session}); !errors.As(err, &unresolved) {
+		t.Fatalf("expected reconciliation, got %v", err)
+	}
+	if state.DeploymentAttempt != unresolved.Attempt {
+		t.Fatal("lost recorded attempt")
+	}
+	if err := os.WriteFile(filepath.Join(root, "attempt"), []byte("--meta crakeAttempt="+state.DeploymentAttempt), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "calls"), []byte("deploy\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.AuthorizeDeploymentRetry(t.Context(), session, unresolved); err == nil {
+		t.Fatal("retry authorized despite matching attempt")
+	}
+	if err := os.Remove(filepath.Join(root, "attempt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.AuthorizeDeploymentRetry(t.Context(), session, unresolved); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := Load(root, state.Name)
+	if err != nil || recovered.DeploymentAttempt != "" {
+		t.Fatalf("expected cleared attempt: %v %v", recovered, err)
+	}
+}
+
+func TestInvalidRecordCannotAuthorizeRecovery(t *testing.T) {
+	root := t.TempDir()
+	_, record, err := Paths(root, "new-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record, []byte(`{"Name":"new-app","HostingProject":"prj_Example"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(root, "new-app"); err == nil {
+		t.Fatal("accepted unscoped project")
+	}
+}
+
+func TestFinishAfterFailedDeployment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("provider stand-in uses POSIX shell")
+	}
+	root := t.TempDir()
+	installStubs(t, root)
+	t.Setenv("CRAKE_FIXTURE_DIR", root)
+	session, err := vercel.OpenSession(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := New(root, Plan{Name: "new-app", Next: nextjs.DefaultConfig(), Team: "team_Fixture", DeployNow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := Setup{Root: root, Hosting: session}
+	if err := state.Run(t.Context(), setup); !errors.Is(err, ErrDeployment) {
+		t.Fatalf("expected deployment failure: %v", err)
+	}
+	if err := state.DeferDeployment(); err != nil {
+		t.Fatal(err)
+	}
+	state, err = Load(root, state.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Run(t.Context(), setup); err != nil {
+		t.Fatal(err)
+	}
+	history, err := os.ReadFile(filepath.Join(root, "calls"))
+	if err != nil || string(history) != "create\ndeploy\n" {
+		t.Fatalf("unexpected writes %q: %v", history, err)
+	}
+	entries, err := connections.Read(state.Destination())
+	if err != nil || len(entries) != 1 || entries[0].ProjectID != "prj_Fixture" {
+		t.Fatalf("missing hosting connection: %v %v", entries, err)
 	}
 }

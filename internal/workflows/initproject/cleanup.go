@@ -2,9 +2,7 @@ package initproject
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"os"
 )
 
 func (s *State) Resources() []string {
@@ -15,14 +13,17 @@ func (s *State) Resources() []string {
 	if s.DatabaseRef != "" {
 		resources = append(resources, fmt.Sprintf("Supabase project %s (%s) and its database", s.DatabaseRef, s.Organization))
 	}
-	if s.ownsApp() {
-		resources = append(resources, fmt.Sprintf("All local files under %s", s.destination))
-	}
 	return resources
 }
 
 // Cleanup removes only explicitly confirmed, recorded resources and records partial progress.
 func (s *State) Cleanup(ctx context.Context, setup Setup) error {
+	if s.HostingProject != "" && setup.Hosting == nil {
+		return fmt.Errorf("Vercel session required for cleanup")
+	}
+	if s.DatabaseRef != "" && setup.Database == nil {
+		return fmt.Errorf("Supabase session required for cleanup")
+	}
 	s.CleanupStarted = true
 	if err := s.save(); err != nil {
 		return err
@@ -42,7 +43,7 @@ func (s *State) Cleanup(ctx context.Context, setup Setup) error {
 			return err
 		}
 		setup.Progress("Supabase project removed or already absent: " + s.DatabaseRef)
-		s.DatabaseRef, s.DatabaseReady = "", false
+		s.DatabaseRef = ""
 		if err := s.save(); err != nil {
 			return err
 		}
@@ -50,16 +51,8 @@ func (s *State) Cleanup(ctx context.Context, setup Setup) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.ownsApp() {
-		if err := os.RemoveAll(s.destination); err != nil {
-			return err
-		}
-		setup.Progress("Removed local files under " + s.destination)
-	} else if _, err := os.Lstat(s.destination); !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("local files require manual review at %s; ownership could not be verified", s.destination)
+	if s.PendingCreate != "" {
+		return fmt.Errorf("remote ownership is unresolved; reconcile %s in its dashboard before manually removing the setup record at %s", s.PendingCreate, s.receipt)
 	}
-	if s.DatabasePending || s.HostingPending {
-		return fmt.Errorf("remote ownership is unresolved; the receipt remains for reconciliation")
-	}
-	return os.Remove(s.receipt)
+	return s.finish()
 }

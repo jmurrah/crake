@@ -1,81 +1,59 @@
 package initproject
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 
+	"github.com/jmurrah/crake/internal/integrations/supabase"
 	"github.com/jmurrah/crake/internal/integrations/vercel"
 	"github.com/jmurrah/crake/internal/scaffold"
+	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
 )
 
 const (
 	receiptSuffix = ".crake-init.json"
 	lockSuffix    = ".lock"
 	ownerFile     = ".crake-init-owner"
-	stateVersion  = 1
 )
 
 var attemptID = regexp.MustCompile("^[a-f0-9]{32}$")
 
-type SetupMode string
-
-const (
-	ConfigureNow SetupMode = "configure"
-	CreateOnly   SetupMode = "create-only"
-)
-
-func (m SetupMode) valid() bool {
-	return m == "" || m == ConfigureNow || m == CreateOnly
-}
-
 type Plan struct {
-	Name            string
-	DatabaseAccount string
-	Organization    string
-	Region          string
-	HostingAccount  string
-	Team            string
-	DatabaseSetup   SetupMode
-	HostingSetup    SetupMode
-	DeployNow       bool
-}
-
-func (p Plan) ConfiguresDatabase() bool {
-	return p.Organization != "" && p.DatabaseSetup != CreateOnly
-}
-
-func (p Plan) ConfiguresHosting() bool {
-	return p.Team != "" && p.HostingSetup != CreateOnly
-}
-
-func (p Plan) DeploysHosting() bool {
-	// Receipts written before setup choices included deployment for selected hosting.
-	return p.ConfiguresHosting() && (p.HostingSetup == "" || p.DeployNow)
+	Name         string
+	Next         nextjs.Config `json:"-"`
+	Organization string        `json:",omitempty"`
+	Region       string        `json:",omitempty"`
+	TeamSlug     string        `json:"-"`
+	Team         string        `json:",omitempty"`
+	DeployNow    bool          `json:",omitempty"`
 }
 
 type State struct {
-	Version int
 	Plan
 	ID                string
-	AppCreated        bool
-	DatabaseRef       string
-	DatabasePending   bool
-	DatabaseReady     bool
-	HostingProject    string
-	HostingPending    bool
-	DeploymentAttempt string
-	DeploymentURL     string
-	CleanupStarted    bool
+	DatabaseRef       string `json:",omitempty"`
+	HostingProject    string `json:",omitempty"`
+	PendingCreate     string `json:",omitempty"`
+	DeploymentAttempt string `json:",omitempty"`
+	DeploymentURL     string `json:"-"`
+	CleanupStarted    bool   `json:",omitempty"`
 
 	destination string
 	receipt     string
 }
+
+const (
+	pendingDatabase = "Supabase"
+	pendingHosting  = "Vercel"
+)
 
 func Paths(root, name string) (destination, receipt string, err error) {
 	destination, _, err = scaffold.Destination(root, name)
@@ -112,12 +90,14 @@ func New(root string, plan Plan) (*State, error) {
 	}
 	if _, err := os.Lstat(receipt); !errors.Is(err, os.ErrNotExist) {
 		if err == nil {
-			return nil, fmt.Errorf("guided init is already recorded; run crake init %s --resume", plan.Name)
+			return nil, fmt.Errorf("unfinished setup found; run crake init %s", plan.Name)
 		}
 		return nil, err
 	}
-	state := &State{Version: stateVersion, Plan: plan, ID: newAttemptID(), destination: destination, receipt: receipt}
-	return state, state.save()
+	if err := plan.Next.Validate(); err != nil {
+		return nil, err
+	}
+	return &State{Plan: plan, destination: destination, receipt: receipt}, nil
 }
 
 func Load(root, name string) (*State, error) {
@@ -137,12 +117,36 @@ func Load(root, name string) (*State, error) {
 		return nil, err
 	}
 	var state State
-	if err := json.Unmarshal(data, &state); err != nil || state.Version != stateVersion || state.Name != name ||
-		!state.DatabaseSetup.valid() || !state.HostingSetup.valid() || !attemptID.MatchString(state.ID) || (state.DeploymentAttempt != "" && !attemptID.MatchString(state.DeploymentAttempt)) {
-		return nil, fmt.Errorf("invalid init receipt at %s", receipt)
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&state) != nil || decoder.Decode(new(any)) != io.EOF || state.Name != name || !state.valid() {
+		return nil, fmt.Errorf("invalid setup record at %s; check cloud resources before continuing", receipt)
 	}
 	state.destination, state.receipt = destination, receipt
 	return &state, nil
+}
+
+func (s *State) valid() bool {
+	if !attemptID.MatchString(s.ID) || (s.Team == "" && s.Organization == "") {
+		return false
+	}
+	if s.DatabaseRef != "" && (s.Organization == "" || !supabase.ValidRef(s.DatabaseRef)) {
+		return false
+	}
+	if s.HostingProject != "" && !s.target().Valid() {
+		return false
+	}
+	if s.DeploymentAttempt != "" && (!attemptID.MatchString(s.DeploymentAttempt) || s.HostingProject == "") {
+		return false
+	}
+	switch s.PendingCreate {
+	case pendingDatabase:
+		return s.DatabaseRef == "" && s.Organization != "" && s.HostingProject == ""
+	case pendingHosting:
+		return s.HostingProject == "" && s.Team != "" && (s.Organization == "" || s.DatabaseRef != "" || s.CleanupStarted)
+	default:
+		return s.PendingCreate == ""
+	}
 }
 
 func newAttemptID() string {
@@ -175,18 +179,7 @@ func (s *State) save() error {
 }
 
 func (s *State) ownsApp() bool {
-	return s.hasMarker(s.ID+"\n") || s.HasPartialApp()
-}
-
-func (s *State) HasPartialApp() bool {
-	return s.hasMarker(s.partialMarker())
-}
-
-func (s *State) partialMarker() string {
-	return s.ID + "\npartial\n"
-}
-
-func (s *State) hasMarker(expected string) bool {
+	expected := s.ID + "\n"
 	info, err := os.Lstat(s.destination)
 	if err != nil || !info.IsDir() {
 		return false
@@ -200,9 +193,4 @@ func (s *State) hasMarker(expected string) bool {
 	return err == nil && string(data) == expected
 }
 
-func (s *State) ResetPartialApp() error {
-	if s.AppCreated || !s.HasPartialApp() {
-		return fmt.Errorf("partial app ownership could not be verified at %s", s.destination)
-	}
-	return os.RemoveAll(s.destination)
-}
+func (s *State) Started() bool { return s.ID != "" }

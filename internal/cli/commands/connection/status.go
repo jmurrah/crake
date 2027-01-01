@@ -67,7 +67,7 @@ func Run(ctx context.Context, args []string, root string, output io.Writer) erro
 	ui.Row("Project", directory)
 	if len(entries) == 0 {
 		ui.Blank()
-		ui.Line("  No connections found in platform.yaml or local Crake receipts.")
+		ui.Line("  No connections found in platform.yaml.")
 		return nil
 	}
 	ui.Blank()

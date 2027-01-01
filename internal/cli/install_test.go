@@ -2,10 +2,10 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"strings"
 	"testing"
 
+	"github.com/jmurrah/crake/internal/integrations"
 	"github.com/jmurrah/crake/internal/toolchain"
 )
 
@@ -25,12 +25,9 @@ func TestMissingSupabaseInstallHelp(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("NO_COLOR", tc.noColor)
-			var stdout, stderr bytes.Buffer
-			exit := Run(context.Background(), []string{"init", "--check"}, t.TempDir(), nil, &stdout, &stderr)
+			var stderr bytes.Buffer
+			printInstallHelp(&stderr, &integrations.InstallRequired{Title: "Download a Crake release", Instructions: "Download a Crake release", Action: "Source build only", Commands: []string{toolchain.SetupCommand + " supabase"}, Docs: toolchain.SetupDocs, Note: "SUPABASE_ACCESS_TOKEN"})
 			output := stderr.String()
-			if exit != exitFailure || stdout.Len() != 0 {
-				t.Fatalf("exit %d, stdout %q", exit, &stdout)
-			}
 			for _, want := range []string{"Download a Crake release", "Source build only", "crake tools setup supabase", "#managed-tools-and-offline-docs", "SUPABASE_ACCESS_TOKEN"} {
 				if !strings.Contains(output, want) {
 					t.Errorf("missing %q in %q", want, output)

@@ -1,5 +1,7 @@
 # Automation and observability
 
+Future design: these capabilities are not implemented by the current CLI.
+
 Investigations reuse the same project bindings, authorized evidence and protected release routes as the developer workflow. Keep manual, scheduled, and event-triggered operations on explicit targets and give each caller its own authority.
 
 ## Read-only assisted discovery
@@ -10,7 +12,7 @@ Expose bounded file listing, text search, excerpt retrieval, and sanitized inven
 
 ## Model and worker choices
 
-The spec proposes `@anthropic-ai/sdk` for a Claude pilot. The same bounded tool contract can support OpenAI through `openai`, Gemini through `@google/genai`, or Ollama through its local API. Choose an approved endpoint and scoped credential per run. Compare accuracy, exposure, cost, and reproducibility on the same fixture when evaluating any adapter. The model receives excerpts and returns claims or proposed patches. Core code enforces scope and validates its output.
+Evaluate `@anthropic-ai/sdk` for a Claude pilot. The same bounded tool contract can support OpenAI through `openai`, Gemini through `@google/genai`, or Ollama through its local API. Choose an approved endpoint and scoped credential per run. Compare accuracy, exposure, cost, and reproducibility on the same fixture when evaluating any adapter. The model receives excerpts and returns claims or proposed patches. Core code enforces scope and validates its output.
 
 | Execution option | Reasons to use it | Boundary and proof |
 | --- | --- | --- |
@@ -55,7 +57,7 @@ A capability check should show concrete support or a gap for repository access, 
 
 ## Durable jobs and recovery
 
-An on-demand run can rely on workflow and provider receipts that support reconciliation. Event-driven processing requires durable ingress, verified delivery identity, replay protection and a path to find missed events. A single Linux worker that needs local persistence can evaluate SQLite with transactions, unique operation keys, time-bounded leases, WAL where appropriate, and tested backup and restore. `node:sqlite` was named for a Node host, with a version check required. The Go CLI has its local receipt and API state model. A multi-worker path needs shared durable queue and coordinated storage, with independently tested locking and recovery. Keep live database files outside Git. Use the same [remote recovery rules](release-and-recovery.md#recover-remote-work) for any side effect. [Webhook validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) · [Missed webhooks](https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries) · [SQLite transactions](https://www.sqlite.org/lang_transaction.html) · [WAL](https://sqlite.org/wal.html) · [Backup API](https://www.sqlite.org/backup.html)
+An on-demand run can rely on workflow and provider receipts that support reconciliation. Event-driven processing requires durable ingress, verified delivery identity, replay protection and a path to find missed events. A single Linux worker that needs local persistence can evaluate SQLite with transactions, unique operation keys, time-bounded leases, WAL where appropriate, and tested backup and restore. For a Node host, evaluate `node:sqlite` against the chosen runtime version. The Go CLI has its local receipt and API state model. A multi-worker path needs shared durable queue and coordinated storage, with independently tested locking and recovery. Keep live database files outside Git. Use the same [remote recovery rules](release-and-recovery.md#recover-remote-work) for any side effect. [Webhook validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) · [Missed webhooks](https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries) · [SQLite transactions](https://www.sqlite.org/lang_transaction.html) · [WAL](https://sqlite.org/wal.html) · [Backup API](https://www.sqlite.org/backup.html)
 
 ## Example incident after rollback
 

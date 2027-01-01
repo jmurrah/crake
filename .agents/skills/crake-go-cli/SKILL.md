@@ -21,9 +21,10 @@ description: Implement or review Go code for Crake's CLI, including command beha
 
 ## CLI and scaffold behavior
 
-- Follow the [terminal style guide](../../../docs/terminal-style.md) and use the shared [terminal renderer](../../../internal/cli/internal/terminal/terminal.go) for help, errors, prompts, progress, and human-facing status. Keep text in the default terminal foreground; reserve color for selection, spinner, and status markers. Keep machine results plain on stdout and installer debug logs unstyled.
+- Follow the [terminal style guide](../../../docs/terminal-style.md) and use the shared [terminal renderer](../../../internal/cli/internal/terminal/terminal.go) for help, errors, prompts, progress, and human-facing status.
+- Follow [guided init](../../../docs/init-onboarding.md) for supported settings, provider selection, back navigation, and final review. Offer only implemented integrations. Crake writes the generated app’s `AGENTS.md` and disables upstream agent feedback.
 - Treat arguments, flags, exit codes, and output as the CLI contract. Write results to stdout and progress and errors to stderr. Keep streams injectable where command tests need them.
-- Validate inputs and prerequisites before writes. Preserve existing files on destination collisions. On failure or cancellation, clean up only files owned by the current attempt, or tell the user what was left and how to recover.
+- Validate inputs and prerequisites before writes. Preserve existing files on destination collisions. On failure or cancellation, preserve local app code and settings. Delete only confirmed, recorded cloud resources after authorization and Crake's own temporary bookkeeping; otherwise explain what remains and how to recover. See [guided init cleanup](../../../docs/init-onboarding.md#retry-and-cleanup).
 - Follow the upstream initializer rule in [AGENTS.md](../../../AGENTS.md#standing-project-rules). Leave starter contents and dependency installation to the initializer. Report a nonzero initializer exit as an init failure.
 
 ## External install output

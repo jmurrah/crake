@@ -1,5 +1,7 @@
 # Release and recovery
 
+Application release orchestration below is future design. Current interactive setup recovery is defined in [guided init](init-onboarding.md); the final section covers current Crake binary packaging.
+
 Use the existing release owner for an environment. Crake can inspect, produce a proposal, and verify independently. Each execution requires scoped authorization and a recoverable outcome. Existing staging and production controls depend on installed provider permissions, repository rules and environment protections.
 
 ## Route the change
@@ -39,7 +41,7 @@ For the due-date change, add the nullable column and test old and new callers ag
 
 ## Recover remote work
 
-Register a stable operation ID and trusted reservation for unattended mutations. Retain owner, target, approved inputs, attempt, submission time, status and provider handle. Existing workflow runs and provider IDs suffice when they let the owner reconstruct the precise attempt. The first hosted workflow saves provider refs locally for interrupted interactive operations. Keep secrets out of records.
+Register a stable operation ID and trusted reservation for unattended mutations. Retain owner, target, approved inputs, attempt, submission time, status and provider handle. Existing workflow runs and provider IDs suffice when they let the owner reconstruct the precise attempt. Keep secrets out of records.
 
 | Observed state | Safe action |
 | --- | --- |
@@ -67,4 +69,4 @@ go run ./internal/toolchain/releasebuild -output ./crake
 
 On Windows, use `crake.exe` as the output filename. [Release builder](../internal/toolchain/releasebuild/main.go) · [Go embed](https://pkg.go.dev/embed)
 
-CLI CI builds a native bundle on macOS, Windows, and Linux and verifies that the tools and docs can be prepared with network downloads blocked. A version tag builds archives for macOS, Windows, and glibc Linux on amd64 and arm64. The workflow attaches the archives and checksums to a draft GitHub release. Before publishing, run the protected sign-in and disposable Production and Preview trials and record the candidate versions and target scopes. Older Crake releases keep their bundled tool and reference versions. [Release workflow](../.github/workflows/release.yml) · [Provider verification](development-and-verification.md)
+CLI CI builds a native bundle on macOS, Windows, and Linux and verifies that the tools and docs can be prepared with network downloads blocked. A version tag builds archives for macOS, Windows, and glibc Linux on amd64 and arm64. The workflow attaches the archives and checksums to a draft GitHub release. Before publishing, run the protected sign-in and disposable guided Production trials and record the candidate versions and target scopes. Older Crake releases keep their bundled tool and reference versions. [Release workflow](../.github/workflows/release.yml) · [Provider verification](development-and-verification.md)

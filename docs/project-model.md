@@ -2,7 +2,9 @@
 
 The core compares reviewed project intent with current evidence for an explicit project, environment, and source revision. It explains discrepancies and can produce a proposal for an authorized change. Local CLI, CI, and worker callers use the same semantics with their own access.
 
-## Operation contracts
+## Proposed operation contracts
+
+Only the commands listed in the [README](../README.md) are implemented. This table describes future shared operation semantics, not a command list.
 
 | Operation | Contract |
 | --- | --- |
@@ -19,7 +21,7 @@ An operation resolves caller, capability, project, target, and revision before d
 
 ## Proposed manifest
 
-The design proposes one reviewable `platform.yaml` with restricted YAML 1.2 and JSON Schema 2020-12. The Go parser and validator are open choices. Preserve comments and show the diff on rewrites. Treat duplicate keys, custom tags, aliases, path escapes, excessive input, and unknown major versions as errors. Keep check names declarative and resolve them to reviewed commands only at execution. Keep a compatibility test for any format migration.
+The current manifest is described under [Connections](#connections). Extend that one manifest only when a real operation needs additional reviewed intent. Preserve comments and show diffs if a rewrite workflow is added. Evaluate JSON Schema only if the existing strict Go parser no longer meets a concrete need. Keep check names declarative and resolve them to reviewed commands only at execution.
 
 | Record | Fields and reason |
 | --- | --- |
@@ -36,9 +38,9 @@ A release executor reads trusted policy and allowed targets independently of the
 
 ## Connections
 
-The connections command reads `platform.yaml` in the selected project. The manifest contains a version, optional project identity, named connections, and an optional record of provider projects created for manual setup. Other proposed manifest sections remain future work. A present manifest is authoritative for this command. If it is absent, Crake reads the existing Supabase and Vercel Preview receipts from the local app.
+The connections command reads `platform.yaml` in the selected project. The manifest contains a version, project identity and named connections. It is the authoritative connection declaration; when it is absent, Crake reports no connections. Other proposed manifest sections remain future work.
 
-Example `platform.yaml` with illustrative IDs and environment variable names
+Example `platform.yaml` with illustrative IDs
 
 ~~~yaml
 version: 1
@@ -50,22 +52,15 @@ connections:
     provider: supabase
     project_id: abcdefghijklmnopqrst
     account: example-org
-    auth_env: SUPABASE_ACCESS_TOKEN
-    scope: [project-read]
   hosting:
     provider: vercel
     project_id: prj_Example
     account: team_Example
-    auth_env: VERCEL_TOKEN
 ~~~
 
-Keep `platform.yaml` safe to commit. Generated targets contain only a provider name, organization or team identifier, and project ID. A manually declared `auth_env` can name an environment variable. Provider tokens, passwords, keys, runtime values, and sign-in identities belong outside the manifest. Supabase's account is the organization slug when specified. Vercel requires the team ID. The optional `scope` describes intended access and does not grant or verify permissions. Default credential names are `SUPABASE_ACCESS_TOKEN` and `VERCEL_TOKEN`. If no token or explicit `auth_env` is supplied, live Vercel status can use the existing CLI session. Guided init writes configured targets under `connections`. Projects created for manual setup are recorded under `resources` with `provider`, `account`, and `project_id`. Crake resolves operational targets from `connections`. [Guided init](init-onboarding.md)
+Keep `platform.yaml` safe to commit. Targets contain only the provider, organization or team identifier, and project ID. Provider tokens, passwords, runtime values and sign-in identities belong outside the manifest. See [Supabase](providers/supabase.md) and [Vercel](providers/vercel.md) for live check credentials. Guided init always writes the manifest, with an empty connection map when neither provider is selected. Read-only status does not provision or modify cloud resources. [Guided init](init-onboarding.md)
 
-The reader rejects unknown fields, duplicate keys, aliases, anchors, custom tags, multiple documents, and files over 128 KiB.
-
-Live status performs read-only project identity checks for Supabase and Vercel. Supabase also reports the provider's project status. Vercel verification confirms project and team access. Deployment readiness and application connectivity require the separate Preview smoke check. Unknown providers remain visible with an unsupported status. Missing credentials, denied access, invalid declarations, and failed checks are reported separately. No provider writes or sign-ins occur. The command returns a nonzero exit status when a live connection cannot be verified. Offline mode validates local configuration and reports it as configured without claiming live access.
-
-Use the [Crake connections commands](../README.md#connections) from the project directory. `connections --offline` shows individual names, providers, and targets without contacting providers. `connections` checks all connections unless a connection name is supplied. The optional `--project` name resolves using the same directory rules as initialization. [Supabase project lookup](https://supabase.com/docs/reference/api/v1-get-project) · [Vercel project lookup](https://vercel.com/docs/rest-api/projects/find-a-project-by-id-or-name) · [YAML specification](https://yaml.org/spec/1.2.2/)
+Status distinguishes missing authentication, denied access, missing resources and failed verification. See [connection command examples](../README.md#connection-status).
 
 ## Sources of authority
 
@@ -77,9 +72,11 @@ Use the [Crake connections commands](../README.md#connections) from the project 
 | Work in progress | Supported local runtime, workflow run, or provider handle | Run ownership, reservation or receipt, and nonsecret recovery metadata |
 | Credentials and runtime settings | Provider session, approved secret store, or host environment | Credential references and access evidence |
 
-Git performs fetch, pull, push, merge, and conflict resolution. Crake sync refreshes provider observations and reports differences. A cold checkout can reconstruct the same result from the same inputs. Old evidence retains its original scope and timestamp. A cache is disposable; a deployment receipt, approval, or reservation belongs to the authority that can recover it.
+Git performs fetch, pull, push, merge, and conflict resolution. A future Crake sync operation refreshes provider observations and reports differences. A cold checkout can reconstruct the same result from the same inputs. Old evidence retains its original scope and timestamp. A cache is disposable; a deployment receipt, approval, or reservation belongs to the authority that can recover it.
 
 ## Existing-project discovery
+
+Future workflow.
 
 1. Establish authorized roots, repositories, revisions, environments, and provider scopes. Report dirty files, shallow history, missing submodules or large files, excluded directories, inaccessible packages, and independently missing repositories.
 2. Inspect safe text and structured declarations for app roots, package managers, migrations, workflows, IaC, endpoints, and candidate owners. Passive discovery reads files as data and confines path and symlink resolution to permitted roots. Hook execution, package installation, TypeScript plugins, framework startup, and IaC initialization belong to explicitly authorized execution.
@@ -89,6 +86,8 @@ Git performs fetch, pull, push, merge, and conflict resolution. Crake sync refre
 For compatibility, resolve the intended environment's reviewed binding intersected with caller permissions. Treat multiple matches as a review decision and require exact IDs before mutation. Evaluate identity, interface and operation, names and data types, nullability and defaults, role and RLS, runtime reachability and secret exposure, and ownership or downstream lifecycle impact. Report compatible within scope, incompatible with reasons, or unknown with the evidence needed. Unknown critical requirements block the affected release.
 
 ## Change detection
+
+Future workflow.
 
 Compare the desired revision, current checkout, latest authorized observation, and last verified deployment as separate views. Choose the pair that answers the question. A promoted or rolled-back build can legitimately differ from the current checkout.
 
