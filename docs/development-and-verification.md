@@ -17,7 +17,7 @@ go build -o ./crake ./cmd/crake
 
 Test observable behavior, distinct failures, ownership and recovery. Hosted workflow stand-ins establish Crake orchestration only; POSIX stand-ins skip on Windows. Do not exhaustively test initializer settings or provider-native RLS. Verify representative generated app integrations instead. [Go testing](https://go.dev/doc/tutorial/add-a-test)
 
-CI uses [verify-bundle.sh](../scripts/ci/verify-bundle.sh) to verify a native release build and offline provider tools on each runner. Release automation calls the separate [release scripts](../scripts/release). For script checks, run `bash -n` on each workflow script and `sh -n` on POSIX test fixtures; syntax checks do not establish native runner behavior. Follow the [code standards](code-standards.md#workflows-scripts-and-assets) for fixture and script placement.
+CI uses [verify-bundle.sh](../scripts/ci/verify-bundle.sh) to verify a native release build and offline provider tools on each runner. Release automation calls the separate [release scripts](../scripts/release). For script checks, run `bash -n` on each workflow script and `sh -n` on POSIX test fixtures; syntax checks do not establish native runner behavior. Follow the [code preferences](../.agents/skills/code-preferences/references/code-preferences.md#scripts-workflows-and-assets) for fixture and script placement.
 
 ### Guided init verification
 

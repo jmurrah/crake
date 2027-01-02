@@ -81,6 +81,7 @@ Enter the same project name from the original directory to continue interrupted 
 - Provider support and remaining work — [Supabase](docs/providers/supabase.md) · [Vercel](docs/providers/vercel.md)
 - [Testing the current CLI](docs/development-and-verification.md#test-the-current-cli) covers local tests and hosted verification.
 - [Roadmap](ROADMAP.md) covers current delivery status, the next proposed changes, and the evidence each needs.
+- [Code map](internal/README.md) shows the current components, key entry points and package guides.
 - [Architecture](ARCHITECTURE.md) explains the operating model and links to design notes by topic.
 - [Dependency register](docs/dependencies.md) records tool choices, when they apply, and how to verify them.
 - [Terminal style guide](docs/terminal-style.md) defines the CLI's visual and interaction conventions.

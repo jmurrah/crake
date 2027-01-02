@@ -8,10 +8,10 @@ Use normal, clear prose for security warnings, irreversible actions, questions, 
 
 ## Before implementation
 
-- Read the applicable sections in the [architecture map](ARCHITECTURE.md#read-by-change). Trace the existing caller, owner, authority, affected state and required evidence. Check the [roadmap](ROADMAP.md) to distinguish implemented features from future work.
+- Start with the [code map](internal/README.md) and the relevant package guides; read applicable [architecture decisions](ARCHITECTURE.md#read-by-change). Trace the existing caller, owner, authority, affected state and required evidence. Check the [roadmap](ROADMAP.md) to distinguish implemented features from future work.
 - Research reuse before writing reusable behavior: search the checkout, [dependency register](docs/dependencies.md), existing modules, standard library and upstream interfaces. Evaluate maintained packages for a concrete gap. Reuse a proven fit; record durable decisions in the dependency register rather than repeating research in each PR.
-- Prefer direct, idiomatic Go. Use [Go](.agents/skills/go/SKILL.md), [Crake Go CLI](.agents/skills/crake-go-cli/SKILL.md) and [project structure](.agents/skills/crake-project-structure/SKILL.md) for relevant work. Split large files by responsibility inside the same package; add packages, interfaces, configuration and dependencies only for a current need. Follow the Go version in `go.mod`.
-- Follow the [code organization standards](docs/code-standards.md) for every new and existing file. They are authoritative over older file naming and inline-definition guidance in skills. Validate external input once, propagate actionable errors, and add context only when it helps the caller. Avoid duplicate operations, speculative fallbacks and wrappers.
+- Use [Go](.agents/skills/go/SKILL.md), [Crake Go CLI](.agents/skills/crake-go-cli/SKILL.md), [Crake project structure](.agents/skills/crake-project-structure/SKILL.md), and reusable [project structure](.agents/skills/project-structure/SKILL.md) for relevant work. Follow the Go version in `go.mod`.
+- Apply the reusable [code preferences](.agents/skills/code-preferences/SKILL.md) to new and existing code during implementation and review. Keep Crake-specific contracts in this file and the linked project documentation.
 
 ## Standing project rules
 
@@ -29,18 +29,22 @@ Maintain one authoritative home per decision; other files should link to it, not
 | --- | --- |
 | [README](README.md) | Getting started, command examples and public capability overview |
 | [ROADMAP](ROADMAP.md) | Next priorities and outstanding acceptance work |
-| [ARCHITECTURE](ARCHITECTURE.md) | Package ownership, system boundaries and reading map |
+| [ARCHITECTURE](ARCHITECTURE.md) | System boundaries, operating model and design decisions by topic |
+| [Code map](internal/README.md) and linked package READMEs | Current component diagram, package ownership, entry points and important call paths |
 | [Guided init](docs/init-onboarding.md) / [project model](docs/project-model.md) | Setup and recovery workflow / manifest and connection contract |
 | `docs/providers/<provider>.md` | Implemented provider operations, defaults, credentials, generated files, provider-specific recovery, remaining features and pending verification |
 | [Dependencies](docs/dependencies.md) | Reuse decisions, adopted libraries and concrete future adoption conditions |
-| [Code standards](docs/code-standards.md) | File organization, constants, types, validation, options, scripts and fixtures |
+| [Code preferences](.agents/skills/code-preferences/references/code-preferences.md) | File organization, constants, types, validation, options, scripts and fixtures |
 | [Verification](docs/development-and-verification.md) / [terminal style](docs/terminal-style.md) | Acceptance criteria / presentation rules |
+| [Reusable skills](.agents/skills/README.md) | Portable code preferences and project structure guidance |
 | AGENTS.md and skills | Contributor workflow; link to the technical contracts above |
+
+Follow the [project structure skill](.agents/skills/project-structure/SKILL.md#package-guides) for package README scope. Keep the [canonical Mermaid diagram](internal/README.md#current-component-diagram) current when component boundaries or major call relationships change. Do not regenerate it for every PR or maintain a second permanent diagram.
 
 Create a provider page with its first implemented operation and link from README and the integration guide. Update the owning document and affected references in the same change as behavior. Label proposals explicitly; do not portray a planned command or capability as implemented. Remove superseded instructions, tests and documents rather than keeping development history outside Git. When a new standing rule is established, update its authoritative home and remove conflicting guidance.
 
 ## Before finishing
 
-- Perform a separate [simplification pass](.agents/skills/simplify-crake/SKILL.md): inspect every changed and new file, trace retained callers and retired behavior, check duplicated state and provider calls, verify the [code organization standards](docs/code-standards.md#review), and review the full diff. Reviews are read-only unless edits are requested.
+- Perform a separate [simplification pass](.agents/skills/simplify-crake/SKILL.md) on every changed and new file. Use [Google’s code review guide](https://google.github.io/eng-practices/review/reviewer/looking-for.html). Report actionable findings with severity, location and affected behavior; distinguish required fixes from optional suggestions. Reviews are read-only unless edits are requested.
 - Test observable behavior and distinct failure, ownership and recovery outcomes. Keep stand-ins simple. Do not exhaustively test framework options or test providers' built-in permissions. Verify representative generated app and upstream interfaces where relevant. Follow [verification](docs/development-and-verification.md); mock results are not live-provider evidence.
-- Run applicable tests, vet and builds and check documentation links. In the PR, link applicable decisions, state what changed, and distinguish verified behavior from remaining gaps. Use the [PR template](.github/pull_request_template.md). PR descriptions must include the current project structure, a distinct highlight of the main change, a base-branch comparison, and concrete function-call or connection examples. Link the [code walkthrough](docs/code-walkthrough.md) and update it when execution paths change.
+- Run applicable tests, vet and builds and check documentation links. In the PR, link applicable decisions, state what changed, and distinguish verified behavior from remaining gaps. Use the [PR template](.github/pull_request_template.md). PR descriptions for this repository must reuse the canonical Mermaid diagram with changes highlighted against the PR base, include a distinct highlight of the main change, and trace concrete changed function calls or connections. Update relevant package guides only when ownership, entry points or important call paths change. Follow the PR template for the highlighting convention.

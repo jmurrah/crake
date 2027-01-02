@@ -2,9 +2,13 @@
 
 Local skills
 
+- [Code preferences](code-preferences/SKILL.md) covers reusable file organization and review preferences.
+- [Project structure](project-structure/SKILL.md) covers reusable package and module organization.
 - [Crake project structure](crake-project-structure/SKILL.md) covers package ownership and dependency boundaries.
 - [Crake Go CLI](crake-go-cli/SKILL.md) covers CLI implementation and verification.
 - [Simplify Crake](simplify-crake/SKILL.md) covers the simplification pass.
+- [Deslop](deslop/SKILL.md) covers review and cleanup audits.
+- [Google engineering practices: code review](https://google.github.io/eng-practices/review/reviewer/looking-for.html) guides reviews.
 
 The following upstream skills are pinned so contributors can review changes before updating them.
 

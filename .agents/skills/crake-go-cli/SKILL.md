@@ -7,17 +7,14 @@ description: Implement or review Go code for Crake's CLI, including command beha
 
 ## Go implementation
 
-- Prefer ordinary Go and the standard library. Keep command parsing and process exit handling at the CLI boundary. Give the workflow a callable Go entry point that returns errors. Keep related code in one package until a distinct responsibility needs its own package. Add a dependency or interface when the current change has a concrete use for it.
-- Handle errors where the code can recover. Otherwise propagate them and report once at the CLI boundary. Return a descriptive error unchanged. For example, a filesystem error often includes both operation and path. Use `%w` when callers need the cause and `errors.Is` or `errors.As` to inspect it. Keep credentials out of errors and subprocess diagnostics.
-- Pass `context.Context` through cancellable work. Use `filepath` for local paths and structured arguments with `os/exec` for subprocesses. Keep user input out of shell command strings. If the tool uses a Windows command shim, verify argument handling and paths with spaces on Windows.
+- Apply the reusable [code preferences](../code-preferences/SKILL.md) and [Go skill](../go/SKILL.md) for general code organization and error handling. Keep command parsing and process exit at the CLI boundary; expose workflows through callable Go entry points that return errors.
+- Pass `context.Context` through provider calls and subprocesses. Keep credentials out of errors and diagnostics. Verify Windows command-shim argument handling and paths with spaces on Windows.
 
 ## Project layout
 
-- For package ownership and dependencies, use [Crake project structure](../crake-project-structure/SKILL.md).
-- Put behavior-defining values in the owning package's constants file. Keep command names, flags, and exit codes in `internal/cli/cli_constants.go`. Keep shared scaffold limits, paths, and permissions in `internal/scaffold/scaffold_constants.go`. Store executable names and initializer selection in the framework package's constants file.
-- Keep protocol tokens together where they form a readable argument list. Keep self-explanatory syntax, one-off diagnostic text, and independent test expectations inline. Use named variables for values Go cannot express as constants, such as compiled regular expressions.
+- For package ownership and dependencies, use [Crake project structure](../crake-project-structure/SKILL.md). Follow [code preferences](../code-preferences/references/code-preferences.md#file-organization) for file names, constants, and types.
 - Place tests alongside the code in `*_test.go` files named for the behavior they cover. Exercise the CLI contract through `cli.Run`, Next.js app creation through `nextjs.Create`, and provider workflows through their exported entry points. External `*_test` packages can exercise an importable package solely through its exported API.
-- Keep checked-in fixtures in the owning package's `testdata/`. Create writable fixtures in `t.TempDir()`. Keep live provider checks separate from the credential-free default test run.
+- Keep live provider checks separate from the credential-free default test run.
 
 ## CLI and scaffold behavior
 
@@ -46,10 +43,7 @@ Use the same output contract for framework initializers, package managers, and a
 
 ## Verification
 
-- Start with one readable test of the main behavior through its normal entry point. Assert outcomes a caller can observe, such as exit status, written files, returned IDs, or whether a retry submitted a second request.
-- Cover a failure or recovery case when it protects a distinct outcome. Add a focused unit test for edge cases only when the logic matters independently and existing tests would miss the regression.
-- Keep setup close to the assertions. Reuse a small fixture helper when it removes real duplication. Use a table when inputs share the same setup and assertions. Give independent behaviors separate names so a failure says what broke.
-- Keep provider stand-ins as small as the exercised contract. Use fixed inputs and expected outcomes. Avoid reimplementing the production path in the fixture or checking the same outcome at several test layers.
+- Follow the reusable [testing and review preferences](../code-preferences/references/code-preferences.md#testing-and-review) and Crake's [verification contract](../../../docs/development-and-verification.md). Keep provider stand-ins as small as the exercised contract; use fixed inputs and expected outcomes without reimplementing provider behavior.
 - Exercise command-facing behavior through the command entry point when it matters, including exit status, separate output streams, and the files left behind. Use local stand-ins when testing how Crake handles upstream command failures. Crake CI builds and tests the Go CLI. Exercise platform-specific subprocess behavior on the target OS and report which platforms were tested.
 - Format changed Go files with `gofmt`. For Go changes, run `go test ./...` and `go vet ./...` from the module root.
 
