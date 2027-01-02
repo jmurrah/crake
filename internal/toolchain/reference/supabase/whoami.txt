@@ -1,0 +1,34 @@
+DESCRIPTION
+  Show information about the currently logged-in user.
+
+USAGE
+  supabase whoami [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|sh>                                    Print shell completion script (choices: bash, zsh, fish, sh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+  --output-format choice                                              Output format: text, json, or stream-json (NDJSON) (choices: text, json, stream-json) (default: text)
+  --output, -o choice                                                 output format of status variables (choices: env, pretty, json, toml, yaml, table, csv)
+  --profile string                                                    Supabase connection profile to use: a built-in profile name or a profile file path (default: supabase)
+  --debug                                                             output debug logs to stderr
+  --workdir string                                                    path to the directory containing your supabase/ folder; used exactly as given, with no ancestor directory search (defaults to searching upward from the current directory)
+  --experimental                                                      enable experimental features
+  --network-id string                                                 use the specified docker network instead of a generated one
+  --yes                                                               answer yes to all prompts; hosted changes only accept this flag or SUPABASE_YES exported in your shell, never supabase/.env or another .env file
+  --dns-resolver choice                                               lookup domain names using the specified resolver (choices: native, https) (default: native)
+  --agent choice                                                      Override agent detection: yes, no, or auto (choices: auto, yes, no) (default: auto)
+
+EXAMPLES
+  # Show the current user
+  supabase whoami
+
+  # Show the current user as JSON
+  supabase whoami --output-format json
+
+PERMISSIONS
+  Scoped access token:
+    Required:
+      a user-scoped token (project- and organization-scoped tokens are rejected)

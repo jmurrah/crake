@@ -1,0 +1,5 @@
+# Supabase operations in Crake
+
+Guided init runs the native CLI browser sign-in or accepts a personal access token. The Management API verifies the resulting account and discovers authorized organizations. The browser flow uses a private temporary Supabase home, and Crake removes the token file before continuing. Guided init can use SUPABASE_ACCESS_TOKEN, which also enables live connection status. The project ref identifies the hosted target. Verify the organization and project ref before inspecting or changing a resource. Guided init generates the database password for the create request unless the user supplies one. Keep the database password separate from the CLI session and API credentials. Project manifests store identifiers only. [CLI login reference](https://supabase.com/docs/reference/cli/supabase-login) · [Management API](https://supabase.com/docs/reference/api/introduction)
+
+Save the project ref before waiting for database and REST readiness. Retrieve the publishable key for the application. [Management API](https://supabase.com/docs/reference/api/introduction)

@@ -1,0 +1,57 @@
+name: Bundle Crake releases
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [darwin, linux, windows]
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the provider-bundled executable
+        env:
+          TARGET_OS: ${{ matrix.os }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        shell: bash
+        run: bash scripts/release/build-bundle.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: crake-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/crake-*
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: crake-*
+          path: release
+          merge-multiple: true
+      - name: Create draft release with checksums
+        working-directory: release
+        shell: bash
+        run: bash ../scripts/release/create-draft.sh

@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -12,13 +13,13 @@ jobs:
   cli:
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: stable
+          go-version-file: go.mod
           cache: false
       - name: Test Go CLI
         run: go test ./...
@@ -26,3 +27,6 @@ jobs:
         run: go vet ./...
       - name: Build Go CLI
         run: go build ./cmd/crake
+      - name: Verify the downloaded Crake build and offline provider tools
+        shell: bash
+        run: bash scripts/ci/verify-bundle.sh

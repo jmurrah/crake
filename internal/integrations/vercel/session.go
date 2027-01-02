@@ -1,0 +1,81 @@
+package vercel
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jmurrah/crake/internal/toolchain"
+)
+
+func OpenSession(ctx context.Context, token string) (*Session, error) {
+	path, err := toolchain.Lookup(ctx, toolchain.Vercel)
+	if err != nil {
+		return nil, err
+	}
+	return &Session{path: path, token: token}, nil
+}
+
+func (s *Session) Login(ctx context.Context, input *os.File, output io.Writer) error {
+	command := cliCommand(ctx, s.path, loginCommand)
+	command.Env = slices.DeleteFunc(command.Env, func(entry string) bool {
+		return strings.HasPrefix(strings.ToUpper(entry), ciEnvPrefix)
+	})
+	command.Stdin, command.Stdout, command.Stderr = input, output, output
+	if err := command.Run(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("Vercel sign-in did not complete")
+	}
+	s.token = ""
+	return nil
+}
+
+func (s *Session) Account(ctx context.Context) (string, error) {
+	var result userAccount
+	if err := s.api(ctx, userAPI, "", &result); err != nil {
+		if failure, ok := err.(*apiFailure); ok {
+			switch failure.code {
+			case loginRequiredCode, notAuthorizedCode, unauthorizedCode:
+				return "", ErrSignInRequired
+			}
+		}
+		return "", err
+	}
+	if result.User.Username == "" {
+		return "", fmt.Errorf("Vercel response is missing the signed-in username")
+	}
+	return result.User.Username, nil
+}
+
+func (s *Session) Teams(ctx context.Context) ([]Team, error) {
+	var teams []Team
+	var cursor int64
+	for {
+		var page teamPage
+		path := teamsAPI
+		if cursor != 0 {
+			path += "?until=" + strconv.FormatInt(cursor, 10)
+		}
+		if err := s.api(ctx, path, "", &page); err != nil {
+			return nil, err
+		}
+		for _, team := range page.Teams {
+			if teamID.MatchString(team.ID) {
+				teams = append(teams, team)
+			}
+		}
+		if page.Pagination.Next == 0 {
+			return teams, nil
+		}
+		if cursor != 0 && page.Pagination.Next >= cursor {
+			return nil, fmt.Errorf("Vercel team pagination did not advance")
+		}
+		cursor = page.Pagination.Next
+	}
+}
