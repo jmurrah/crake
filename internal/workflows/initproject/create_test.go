@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -20,8 +19,6 @@ import (
 	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
 	"github.com/jmurrah/crake/internal/toolchain"
 )
-
-type providerTransport func(*http.Request) (*http.Response, error)
 
 func (f providerTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
@@ -303,42 +300,7 @@ func installStubs(t *testing.T, root string) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv(toolchain.CacheEnv, filepath.Join(root, "tool-cache"))
-	stubs := map[string]string{
-		"node": "exit 0",
-		"npm":  `printf '"16.0.0"\n'`,
-		"npx":  `printf '{}\n' > "$3/package.json"`,
-		"vercel": `
-case "$1:$2" in
-  api:/v10/projects\?search=*)
-    echo '{"projects":[],"pagination":{"next":null}}';;
-  api:/v10/projects\?ids=prj_Fixture)
-    echo '[{"id":"prj_Fixture","accountId":"team_Fixture"}]';;
-  api:/v2/deployments/dpl_Fixture/aliases\?teamId=team_Fixture)
-    echo '{"aliases":[{"alias":"fixture-long.vercel.app"},{"alias":"fixture.vercel.app"}]}';;
-  api:/v11/projects\?teamId=team_Fixture)
-    cat > "$CRAKE_FIXTURE_DIR/project-body"
-    echo create >> "$CRAKE_FIXTURE_DIR/calls"
-    echo '{"id":"prj_Fixture","name":"new-app","accountId":"team_Fixture"}';;
-  api:/v9/projects/prj_Fixture\?teamId=team_Fixture)
-    case "$*" in
-      *"-X DELETE --confirm-name /v9/projects/prj_Fixture") echo delete >> "$CRAKE_FIXTURE_DIR/calls";;
-      *) echo '{"id":"prj_Fixture","accountId":"team_Fixture"}';;
-    esac;;
-  api:/v7/deployments\?limit=100\&projectId=prj_Fixture)
-    if [ ! -f "$CRAKE_FIXTURE_DIR/attempt" ]; then echo '{"deployments":[],"pagination":{"next":null}}'; exit 0; fi
-    attempt="$(sed -n 's/.*--meta crakeAttempt=\([a-f0-9]*\).*/\1/p' "$CRAKE_FIXTURE_DIR/attempt")"
-    [ -n "$attempt" ] || exit 1
-    state=ERROR
-    [ "$(grep -c deploy "$CRAKE_FIXTURE_DIR/calls")" = 2 ] && state=READY
-    printf '{"deployments":[{"uid":"dpl_Fixture","url":"fixture.vercel.app","projectId":"prj_Fixture","target":"production","readyState":"%s","meta":{"crakeAttempt":"%s"}}],"pagination":{"next":null}}\n' "$state" "$attempt";;
-  deploy:--yes)
-    echo deploy >> "$CRAKE_FIXTURE_DIR/calls"
-    printf '%s\n' "$*" > "$CRAKE_FIXTURE_DIR/attempt";;
-  *) exit 1;;
-esac
-`,
-	}
-	for name, body := range stubs {
+	for _, name := range []string{"node", "npm", "npx", "vercel"} {
 		path := filepath.Join(dir, name)
 		if name == toolchain.Vercel {
 			tool, err := toolchain.Select(name)
@@ -353,7 +315,11 @@ esac
 				t.Fatal(err)
 			}
 		}
-		if err := os.WriteFile(path, []byte(fmt.Sprintf("#!/bin/sh\n%s\n", body)), 0755); err != nil {
+		script, err := os.ReadFile(filepath.Join("testdata", name+".sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, script, 0755); err != nil {
 			t.Fatal(err)
 		}
 	}

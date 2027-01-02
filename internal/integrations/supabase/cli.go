@@ -29,9 +29,9 @@ func BrowserSession(ctx context.Context, input io.Reader, output io.Writer) (*Cl
 	}
 	defer os.RemoveAll(directory)
 
-	login := supabaseCommand(ctx, path, supabaseLogin, "--agent=no", "--profile", "supabase")
+	login := supabaseCommand(ctx, path, supabaseLogin, loginAgentFlag, loginProfileFlag, loginProfile)
 	login.Dir = directory
-	login.Env = append(login.Env, "SUPABASE_HOME="+directory, "SUPABASE_NO_KEYRING=1", "SUPABASE_TELEMETRY_DISABLED=1")
+	login.Env = append(login.Env, supabaseHomeEnv+"="+directory, noKeyringAssignment, integrations.SupabaseTelemetryOff)
 	if err := runInteractiveLogin(ctx, login, input, output); err != nil {
 		return nil, err
 	}
@@ -74,10 +74,10 @@ func supabaseCommand(ctx context.Context, path string, args ...string) *exec.Cmd
 	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		switch strings.ToUpper(name) {
-		case "SUPABASE_HOME", "SUPABASE_PROFILE", "SUPABASE_TELEMETRY_DISABLED":
+		case supabaseHomeEnv, supabaseProfileEnv, integrations.SupabaseTelemetryEnv:
 			return false
 		default:
-			return strings.HasPrefix(strings.ToUpper(name), "SUPABASE_")
+			return strings.HasPrefix(strings.ToUpper(name), integrations.SupabaseEnvPrefix)
 		}
 	})
 	return cmd
@@ -85,12 +85,10 @@ func supabaseCommand(ctx context.Context, path string, args ...string) *exec.Cmd
 
 // Account verifies the Management API credential and returns its account email.
 func (c *Client) Account(ctx context.Context) (string, error) {
-	if strings.HasPrefix(c.token, "sb_publishable_") || strings.HasPrefix(c.token, "sb_secret_") {
+	if strings.HasPrefix(c.token, publishablePrefix) || strings.HasPrefix(c.token, secretPrefix) {
 		return "", fmt.Errorf("Supabase project API keys cannot sign in. Use browser sign-in or a personal access token from %s", PersonalAccessTokensURL)
 	}
-	var profile struct {
-		Email string `json:"primary_email"`
-	}
+	var profile accountProfile
 	if status, err := c.request(ctx, "verify account", http.MethodGet, profilePath, nil, &profile); err != nil {
 		switch status {
 		case http.StatusUnauthorized:

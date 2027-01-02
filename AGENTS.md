@@ -11,7 +11,7 @@ Use normal, clear prose for security warnings, irreversible actions, questions, 
 - Read the applicable sections in the [architecture map](ARCHITECTURE.md#read-by-change). Trace the existing caller, owner, authority, affected state and required evidence. Check the [roadmap](ROADMAP.md) to distinguish implemented features from future work.
 - Research reuse before writing reusable behavior: search the checkout, [dependency register](docs/dependencies.md), existing modules, standard library and upstream interfaces. Evaluate maintained packages for a concrete gap. Reuse a proven fit; record durable decisions in the dependency register rather than repeating research in each PR.
 - Prefer direct, idiomatic Go. Use [Go](.agents/skills/go/SKILL.md), [Crake Go CLI](.agents/skills/crake-go-cli/SKILL.md) and [project structure](.agents/skills/crake-project-structure/SKILL.md) for relevant work. Split large files by responsibility inside the same package; add packages, interfaces, configuration and dependencies only for a current need. Follow the Go version in `go.mod`.
-- Keep behavior-defining values in the owning constants file. Validate external input once, propagate actionable errors, and add context only when it helps the caller. Avoid duplicate operations, speculative fallbacks and wrappers.
+- Follow the [code organization standards](docs/code-standards.md) for every new and existing file. They are authoritative over older file naming and inline-definition guidance in skills. Validate external input once, propagate actionable errors, and add context only when it helps the caller. Avoid duplicate operations, speculative fallbacks and wrappers.
 
 ## Standing project rules
 
@@ -33,6 +33,7 @@ Maintain one authoritative home per decision; other files should link to it, not
 | [Guided init](docs/init-onboarding.md) / [project model](docs/project-model.md) | Setup and recovery workflow / manifest and connection contract |
 | `docs/providers/<provider>.md` | Implemented provider operations, defaults, credentials, generated files, provider-specific recovery, remaining features and pending verification |
 | [Dependencies](docs/dependencies.md) | Reuse decisions, adopted libraries and concrete future adoption conditions |
+| [Code standards](docs/code-standards.md) | File organization, constants, types, validation, options, scripts and fixtures |
 | [Verification](docs/development-and-verification.md) / [terminal style](docs/terminal-style.md) | Acceptance criteria / presentation rules |
 | AGENTS.md and skills | Contributor workflow; link to the technical contracts above |
 
@@ -40,6 +41,6 @@ Create a provider page with its first implemented operation and link from README
 
 ## Before finishing
 
-- Perform a separate [simplification pass](.agents/skills/simplify-crake/SKILL.md): inspect every changed and new file, trace retained callers and retired behavior, check duplicated state and provider calls, and review the full diff. Reviews are read-only unless edits are requested.
+- Perform a separate [simplification pass](.agents/skills/simplify-crake/SKILL.md): inspect every changed and new file, trace retained callers and retired behavior, check duplicated state and provider calls, verify the [code organization standards](docs/code-standards.md#review), and review the full diff. Reviews are read-only unless edits are requested.
 - Test observable behavior and distinct failure, ownership and recovery outcomes. Keep stand-ins simple. Do not exhaustively test framework options or test providers' built-in permissions. Verify representative generated app and upstream interfaces where relevant. Follow [verification](docs/development-and-verification.md); mock results are not live-provider evidence.
-- Run applicable tests, vet and builds and check documentation links. In the PR, link applicable decisions, state what changed, and distinguish verified behavior from remaining gaps. Use the [PR template](.github/pull_request_template.md).
+- Run applicable tests, vet and builds and check documentation links. In the PR, link applicable decisions, state what changed, and distinguish verified behavior from remaining gaps. Use the [PR template](.github/pull_request_template.md). PR descriptions must include the current project structure, a distinct highlight of the main change, a base-branch comparison, and concrete function-call or connection examples. Link the [code walkthrough](docs/code-walkthrough.md) and update it when execution paths change.

@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"charm.land/huh/v2"
-
 	"github.com/jmurrah/crake/internal/cli/internal/terminal"
 	"github.com/jmurrah/crake/internal/integrations/supabase"
 	"github.com/jmurrah/crake/internal/integrations/vercel"
@@ -25,28 +24,28 @@ func (w wizard) review(ctx context.Context, plan initproject.Plan, destination s
 	ui.Section("Review project")
 	ui.Blank()
 	ui.Row("Local app", destination)
-	ui.Row("Tech stack", "Next.js")
+	ui.Row(stackPrompt, "Next.js")
 	config := plan.Next
-	ui.Row("Language", config.Language)
-	ui.Row("Package manager", config.PackageManager)
-	ui.Row("Linter", config.Linter)
-	ui.Row("Import alias", config.ImportAlias)
+	ui.Row(languagePrompt, config.Language)
+	ui.Row(packageManagerPrompt, config.PackageManager)
+	ui.Row(linterPrompt, config.Linter)
+	ui.Row(aliasPrompt, config.ImportAlias)
 	ui.Row("React Compiler", yesNo(config.ReactCompiler))
 	ui.Row("Tailwind CSS", yesNo(config.Tailwind))
 	ui.Row("src/ directory", yesNo(config.SourceDirectory))
 	ui.Row("Cache Components", yesNo(config.CacheComponents))
 	if plan.Organization == "" {
-		ui.Row("Database", "None")
+		ui.Row(databasePrompt, "None")
 	} else {
-		ui.Row("Database", fmt.Sprintf("Create Supabase project %q in %s (%s)", plan.Name, plan.Organization, plan.Region))
+		ui.Row(databasePrompt, fmt.Sprintf("Create Supabase project %q in %s (%s)", plan.Name, plan.Organization, plan.Region))
 		if os.Getenv(supabase.PasswordEnv) == "" {
 			ui.Row("Database password", "Generated and discarded. Reset in Supabase if needed.")
 		}
 	}
 	if plan.Team == "" {
-		ui.Row("Hosting", "None")
+		ui.Row(hostingPrompt, "None")
 	} else {
-		ui.Row("Hosting", fmt.Sprintf("Create Vercel project %q on %s", plan.Name, plan.Team))
+		ui.Row(hostingPrompt, fmt.Sprintf("Create Vercel project %q on %s", plan.Name, plan.Team))
 		if plan.DeployNow {
 			ui.Row("Deployment", "Production")
 		} else {
@@ -60,18 +59,18 @@ func (w wizard) review(ctx context.Context, plan initproject.Plan, destination s
 	fmt.Fprint(w.output, summary.String())
 
 	if w.plain != nil {
-		choice := "create"
-		if err := settingSelect(ctx, w, "Create the project?", &choice, true,
-			huh.NewOption("Create", "create"), huh.NewOption("Cancel", "cancel")); err != nil {
+		choice := createOption
+		if err := settingSelect(ctx, w, createPrompt, &choice, true,
+			reviewOptions...); err != nil {
 			return err
 		}
-		if choice == "create" {
+		if choice == createOption {
 			return nil
 		}
 		return errCancelled
 	}
 	choice := true
-	if err := w.runForm(ctx, true, huh.NewGroup(huh.NewConfirm().Title("Create the project?").Affirmative("Create").Negative("Cancel").Value(&choice))); err != nil {
+	if err := w.runForm(ctx, true, huh.NewGroup(huh.NewConfirm().Title(createPrompt).Affirmative(createLabel).Negative(cancelLabel).Value(&choice))); err != nil {
 		if errors.Is(err, errBack) {
 			w.cursor.clearPrinted(summary.String())
 		}
@@ -85,9 +84,9 @@ func (w wizard) review(ctx context.Context, plan initproject.Plan, destination s
 
 func yesNo(value bool) string {
 	if value {
-		return "Yes"
+		return yesLabel
 	}
-	return "No"
+	return noLabel
 }
 
 func (w wizard) resourceLinks(ctx context.Context, state *initproject.State, setup initproject.Setup, local bool) {

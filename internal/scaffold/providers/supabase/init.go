@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/jmurrah/crake/internal/integrations"
 	supabaseapi "github.com/jmurrah/crake/internal/integrations/supabase"
 	"github.com/jmurrah/crake/internal/scaffold"
 	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
@@ -15,9 +16,9 @@ import (
 var browserClient string
 
 func WriteClient(destination string, config nextjs.Config) error {
-	path := filepath.Join("lib", "supabase", "browser"+config.Extension())
+	path := filepath.Join(clientLibraryDir, clientProviderDir, clientFileBase+config.Extension())
 	if config.SourceDirectory {
-		path = filepath.Join("src", path)
+		path = filepath.Join(sourceDirectory, path)
 	}
 	return scaffold.WriteStarterFile(destination, path, browserClient)
 }
@@ -30,6 +31,6 @@ func ConnectApp(ctx context.Context, client *supabaseapi.Client, destination, re
 	if err != nil {
 		return err
 	}
-	env := fmt.Sprintf("%s=%s\n%s=%s\n", appSupabaseURL, supabaseapi.ProjectURL(ref), appSupabaseKey, key)
+	env := fmt.Sprintf("%s=%s\n%s=%s\n", integrations.NextSupabaseURLEnv, supabaseapi.ProjectURL(ref), integrations.NextSupabaseKeyEnv, key)
 	return scaffold.WriteStarterFile(destination, localEnvFile, env)
 }

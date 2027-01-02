@@ -13,11 +13,11 @@ import (
 func (s *Session) SubmitProduction(ctx context.Context, directory string, target Target, attempt string) error {
 	ctx, cancel := context.WithTimeout(ctx, submitTimeout)
 	defer cancel()
-	if !target.Valid() || !deploymentAttempt.MatchString(attempt) {
-		return fmt.Errorf("invalid Vercel production target or deployment attempt")
+	if !validProductionAttempt(target, attempt) {
+		return errors.New(invalidProductionAttemptMessage)
 	}
-	args := []string{"deploy", "--yes", "--scope", target.Team, "--project", target.Project, "--prod", "--no-wait", "--no-retry", "--force",
-		"--meta", attemptMeta + "=" + attempt}
+	args := []string{deployCommand, yesFlag, scopeFlag, target.Team, projectFlag, target.Project, prodFlag, noWaitFlag, noRetryFlag, forceFlag,
+		metaFlag, attemptMeta + "=" + attempt}
 	cmd := cliCommand(ctx, s.path, args...)
 	cmd.Dir = directory
 	if s.token != "" {
@@ -35,24 +35,13 @@ func (s *Session) SubmitProduction(ctx context.Context, directory string, target
 	return nil
 }
 
-// ErrSubmissionNotStarted means the local CLI could not start and no request was sent.
-var ErrSubmissionNotStarted = errors.New("Vercel deployment command could not start")
-
-// UnresolvedDeployment means scoped inventory did not confirm the recorded attempt.
-type UnresolvedDeployment struct{ Attempt string }
-
 func (e *UnresolvedDeployment) Error() string {
 	return fmt.Sprintf("Vercel Production attempt %s is absent from the selected project's inventory; reconcile it before retrying", e.Attempt)
 }
 
-type ProductionResult struct {
-	URL    string
-	Failed bool
-}
-
 func (s *Session) WaitProduction(ctx context.Context, target Target, attempt string, submitted bool) (ProductionResult, error) {
-	if !target.Valid() || !deploymentAttempt.MatchString(attempt) {
-		return ProductionResult{}, fmt.Errorf("invalid Vercel production target or deployment attempt")
+	if !validProductionAttempt(target, attempt) {
+		return ProductionResult{}, errors.New(invalidProductionAttemptMessage)
 	}
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
@@ -76,9 +65,9 @@ func (s *Session) WaitProduction(ctx context.Context, target Target, attempt str
 				if alias != "" {
 					return ProductionResult{URL: "https://" + alias}, nil
 				}
-			case "ERROR", "CANCELED":
+			case errorState, canceledState:
 				return ProductionResult{Failed: true}, fmt.Errorf("Vercel deployment %s ended in state %s", match.ID, match.State)
-			case "BUILDING", "INITIALIZING", "QUEUED":
+			case buildingState, initializingState, queuedState:
 			default:
 				return ProductionResult{}, fmt.Errorf("Vercel returned an unrecognized deployment state for %s", match.ID)
 			}
@@ -96,8 +85,8 @@ func (s *Session) WaitProduction(ctx context.Context, target Target, attempt str
 
 // ConfirmAttemptAbsent checks inventory again after the operator reconciles a submission.
 func (s *Session) ConfirmAttemptAbsent(ctx context.Context, target Target, attempt string) error {
-	if !target.Valid() || !deploymentAttempt.MatchString(attempt) {
-		return fmt.Errorf("invalid Vercel production target or deployment attempt")
+	if !validProductionAttempt(target, attempt) {
+		return errors.New(invalidProductionAttemptMessage)
 	}
 	match, err := s.productionAttempt(ctx, target, attempt)
 	if err != nil {
@@ -112,7 +101,7 @@ func (s *Session) ConfirmAttemptAbsent(ctx context.Context, target Target, attem
 // productionAttempt searches the selected project's deployments. The v7 list
 // endpoint does not document a metadata query parameter, so filter locally.
 func (s *Session) productionAttempt(ctx context.Context, target Target, attempt string) (*deployment, error) {
-	query := url.Values{"projectId": {target.Project}, "limit": {"100"}}
+	query := url.Values{"projectId": {target.Project}, "limit": {deploymentPageSize}}
 	var match *deployment
 	var previous int64
 	for {
@@ -152,10 +141,8 @@ func (s *Session) productionAttempt(ctx context.Context, target Target, attempt 
 // Use a verified alias of this deployment because Standard Protection can gate
 // the generated deployment URL while leaving the Production domain accessible.
 func (s *Session) productionAlias(ctx context.Context, target Target, deployment string) (string, error) {
-	var result struct {
-		Aliases []struct{ Alias, Redirect string }
-	}
-	path := "/v2/deployments/" + deployment + "/aliases?teamId=" + target.Team
+	var result deploymentAliases
+	path := deploymentAliasesAPI + deployment + "/aliases?teamId=" + target.Team
 	if err := s.api(ctx, path, "", &result); err != nil {
 		return "", err
 	}

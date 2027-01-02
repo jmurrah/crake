@@ -22,7 +22,7 @@ func Run(ctx context.Context, args []string, root string, input *os.File, stderr
 	if len(args) > 0 {
 		name = args[0]
 		if name == "" || strings.HasPrefix(name, "-") || len(args) != 1 {
-			return command.UsageError("expected crake init [<name>] [--debug]")
+			return command.UsageError("expected " + Usage)
 		}
 		if _, _, err := initproject.Paths(root, name); err != nil {
 			return err

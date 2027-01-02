@@ -14,8 +14,6 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-var errBack = errors.New("previous setting")
-
 func settingSelect[T comparable](ctx context.Context, w wizard, title string, value *T, back bool, options ...huh.Option[T]) error {
 	if len(options) == 0 {
 		return fmt.Errorf("no choices available for %s", title)
@@ -27,7 +25,7 @@ func settingSelect[T comparable](ctx context.Context, w wizard, title string, va
 	if w.plain == nil {
 		selected := options[index].Value
 		err := w.runForm(ctx, back, huh.NewGroup(huh.NewSelect[T]().Title(title).
-			Options(options...).Value(&selected).Height(min(len(options)+3, 12))))
+			Options(slices.Clone(options)...).Value(&selected).Height(min(len(options)+3, maxSelectHeight))))
 		if err == nil {
 			*value = selected
 		}
@@ -76,14 +74,14 @@ func settingInput(ctx context.Context, w wizard, title string, value *string, se
 		var err error
 		if secret && term.IsTerminal(w.input.Fd()) {
 			if back {
-				prompt += " (type :back to go back)"
+				prompt += backHint
 			}
 			fmt.Fprint(w.output, prompt+" > ")
 			var password []byte
 			password, err = term.ReadPassword(w.input.Fd())
 			fmt.Fprintln(w.output)
 			answer = strings.TrimSpace(string(password))
-			if back && answer == ":back" {
+			if back && answer == backInput {
 				return errBack
 			}
 		} else {
@@ -106,7 +104,7 @@ func settingInput(ctx context.Context, w wizard, title string, value *string, se
 
 func (w wizard) readSetting(prompt string, back bool) (string, error) {
 	if back {
-		prompt += " (type :back to go back)"
+		prompt += backHint
 	}
 	fmt.Fprint(w.output, prompt+" > ")
 	line, err := w.plain.ReadString('\n')
@@ -117,20 +115,14 @@ func (w wizard) readSetting(prompt string, back bool) (string, error) {
 		return "", err
 	}
 	answer := strings.TrimSpace(line)
-	if back && answer == ":back" {
+	if back && answer == backInput {
 		return "", errBack
 	}
 	return answer, nil
 }
 
 func settingToggle(ctx context.Context, w wizard, title string, value *bool) error {
-	return settingSelect(ctx, w, title, value, true, huh.NewOption("Yes", true), huh.NewOption("No", false))
-}
-
-// settingLayout places navigation help below the current setting.
-type settingLayout struct {
-	group  *huh.Group
-	height *int
+	return settingSelect(ctx, w, title, value, true, toggleOptions...)
 }
 
 func (l settingLayout) GroupWidth(_ *huh.Form, _ *huh.Group, width int) int {

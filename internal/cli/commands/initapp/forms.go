@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
-
 	"github.com/jmurrah/crake/internal/cli/internal/terminal"
 )
 
@@ -25,7 +23,7 @@ func (w wizard) runForm(ctx context.Context, back bool, group *huh.Group) error 
 		styles := huh.ThemeBase(dark)
 		accent := lipgloss.NewStyle()
 		subsection := lipgloss.NewStyle().Bold(true)
-		if os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" {
+		if terminal.ColorEnabled() {
 			accent = accent.Foreground(terminal.Accent(dark))
 		}
 		for _, field := range []*huh.FieldStyles{&styles.Focused, &styles.Blurred} {
@@ -34,15 +32,15 @@ func (w wizard) runForm(ctx context.Context, back bool, group *huh.Group) error 
 			// Put the circle in the option so its width stays fixed when focus moves.
 			field.SelectSelector = lipgloss.NewStyle()
 			field.SelectedOption = lipgloss.NewStyle().Transform(func(text string) string {
-				return accent.Render("●") + " " + text
+				return accent.Render(selectedMark) + " " + text
 			})
 			field.UnselectedOption = lipgloss.NewStyle().Transform(func(text string) string {
-				return "○ " + text
+				return unselectedMark + " " + text
 			})
 			field.FocusedButton = lipgloss.NewStyle().Bold(true).Padding(0, 2).MarginRight(1)
 			field.BlurredButton = lipgloss.NewStyle().Padding(0, 2).MarginRight(1)
-			if os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" {
-				field.FocusedButton = field.FocusedButton.Background(terminal.Accent(dark)).Foreground(lipgloss.Color("0"))
+			if terminal.ColorEnabled() {
+				field.FocusedButton = field.FocusedButton.Background(terminal.Accent(dark)).Foreground(lipgloss.Color(terminal.BlackColor))
 			} else {
 				field.FocusedButton = field.FocusedButton.Transform(func(label string) string { return "[" + label + "]" })
 			}
@@ -59,7 +57,7 @@ func (w wizard) runForm(ctx context.Context, back bool, group *huh.Group) error 
 	wentBack := false
 	if back {
 		form.WithProgramOptions(tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
-			if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "shift+tab" {
+			if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == backKey {
 				wentBack = true
 				return tea.QuitMsg{}
 			}

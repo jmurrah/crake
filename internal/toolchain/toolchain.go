@@ -16,31 +16,8 @@ import (
 	"github.com/jmurrah/crake/internal/integrations"
 )
 
-const (
-	Supabase = "supabase"
-	Vercel   = "vercel"
-
-	CacheEnv     = "CRAKE_CACHE_DIR"
-	cacheName    = "crake"
-	toolsDir     = "tools"
-	SetupCommand = "crake tools setup"
-	SetupDocs    = "https://github.com/jmurrah/crake/blob/main/README.md#managed-tools-and-offline-docs"
-)
-
 //go:embed tools.json
 var pins []byte
-
-type artifact struct {
-	URL      string
-	Checksum string
-	Member   string
-}
-
-type Tool struct {
-	Name      string `json:"-"`
-	Version   string
-	Artifacts map[string]artifact
-}
 
 func Select(name string) (Tool, error) {
 	var tools map[string]Tool
@@ -92,10 +69,10 @@ func (t Tool) ExecutablePath() (string, error) {
 		return "", err
 	}
 	_, digest, _ := strings.Cut(a.Checksum, ":")
-	if len(digest) < 16 {
+	if len(digest) < digestPrefixLength {
 		return "", fmt.Errorf("invalid embedded checksum for %s", t.Name)
 	}
-	return filepath.Join(root, toolsDir, t.Name, t.Version+"-"+digest[:16], path.Base(a.Member)), nil
+	return filepath.Join(root, toolsDir, t.Name, t.Version+"-"+digest[:digestPrefixLength], path.Base(a.Member)), nil
 }
 
 // Lookup resolves the pinned executable and unpacks it offline from a release build when needed.
@@ -133,7 +110,7 @@ func checkExecutable(file string) error {
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
+	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&executableBits == 0) {
 		return fmt.Errorf("invalid managed executable at %s", file)
 	}
 	return nil

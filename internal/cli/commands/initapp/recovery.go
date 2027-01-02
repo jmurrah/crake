@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"charm.land/huh/v2"
-
+	"github.com/jmurrah/crake/internal/cli/internal/terminal"
 	"github.com/jmurrah/crake/internal/integrations/vercel"
 	"github.com/jmurrah/crake/internal/workflows/initproject"
 )
@@ -17,7 +16,7 @@ func (w wizard) run(ctx context.Context, state *initproject.State, setup initpro
 	for ctx.Err() == nil {
 		if !state.CleanupStarted {
 			runSetup := setup
-			progress, stage := creationProgress(w.output, w.cursor != nil && setup.Install.Log == nil, os.Getenv("NO_COLOR") == "", state.Stages())
+			progress, stage := creationProgress(w.output, w.cursor != nil && setup.Install.Log == nil, terminal.ColorEnabled(), state.Stages())
 			runSetup.Stage = stage
 			// The creation display owns progress for installer and cloud work.
 			runSetup.Install.Run = progress.install
@@ -45,18 +44,18 @@ func (w wizard) run(ctx context.Context, state *initproject.State, setup initpro
 		}
 		var options []huh.Option[string]
 		if !state.CleanupStarted {
-			options = append(options, huh.NewOption("Retry setup", retryOption))
+			options = append(options, huh.NewOption(retrySetupLabel, retryOption))
 			if errors.Is(failure, initproject.ErrDeployment) {
-				options = append(options, huh.NewOption("Finish without deploying", skipDeployment))
+				options = append(options, huh.NewOption(finishWithoutDeployLabel, skipDeployment))
 			}
 		}
 		if len(resources) != 0 || (state.CleanupStarted && state.PendingCreate == "") {
-			options = append(options, huh.NewOption("Delete recorded cloud resources", cleanupOption))
+			options = append(options, huh.NewOption(cleanupLabel, cleanupOption))
 		}
 		if len(options) == 0 {
 			return fmt.Errorf("recorded cleanup is complete, but the %s create is unresolved; reconcile it in the selected provider dashboard and follow %s before removing the setup record", state.PendingCreate, guidedDocs)
 		}
-		choice, err := w.selectOne(ctx, "What would you like to do?", options)
+		choice, err := w.selectOne(ctx, recoveryPrompt, options)
 		if err != nil {
 			break
 		}

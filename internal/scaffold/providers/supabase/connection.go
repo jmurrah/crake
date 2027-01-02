@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jmurrah/crake/internal/integrations"
 	supabaseapi "github.com/jmurrah/crake/internal/integrations/supabase"
 )
 
@@ -23,12 +24,12 @@ func ReadPublicConfig(destination, ref string) (string, string, error) {
 			continue
 		}
 		switch name {
-		case appSupabaseURL:
+		case integrations.NextSupabaseURLEnv:
 			if foundURL {
 				return "", "", fmt.Errorf("duplicate Supabase URL in %s", localEnvFile)
 			}
 			url, foundURL = value, true
-		case appSupabaseKey:
+		case integrations.NextSupabaseKeyEnv:
 			if foundKey {
 				return "", "", fmt.Errorf("duplicate Supabase publishable key in %s", localEnvFile)
 			}

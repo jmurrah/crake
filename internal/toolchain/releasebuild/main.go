@@ -16,12 +16,10 @@ import (
 	"github.com/jmurrah/crake/internal/toolchain"
 )
 
-const assetsDirectory = "internal/toolchain/release_assets"
-
 func main() {
-	targetOS := flag.String("os", runtime.GOOS, "target GOOS")
-	targetArch := flag.String("arch", runtime.GOARCH, "target GOARCH")
-	output := flag.String("output", "", "output executable path")
+	targetOS := flag.String(targetOSFlag, runtime.GOOS, "target GOOS")
+	targetArch := flag.String(targetArchFlag, runtime.GOARCH, "target GOARCH")
+	output := flag.String(outputFlag, "", "output executable path")
 	flag.Parse()
 	if *output == "" || flag.NArg() != 0 {
 		flag.Usage()
@@ -36,7 +34,7 @@ func main() {
 }
 
 func build(ctx context.Context, targetOS, targetArch, output string) error {
-	if err := os.Mkdir(assetsDirectory, 0700); err != nil {
+	if err := os.Mkdir(assetsDirectory, assetsDirMode); err != nil {
 		return fmt.Errorf("reserve release assets (run from the Crake checkout root): %w", err)
 	}
 	defer os.RemoveAll(assetsDirectory)
@@ -48,8 +46,8 @@ func build(ctx context.Context, targetOS, targetArch, output string) error {
 	command.Env = slices.DeleteFunc(command.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		name = strings.ToUpper(name)
-		return name == "GOOS" || name == "GOARCH" || name == "CGO_ENABLED"
+		return name == goOSEnv || name == goArchEnv || name == cgoEnv
 	})
-	command.Env = append(command.Env, "GOOS="+targetOS, "GOARCH="+targetArch, "CGO_ENABLED=0")
+	command.Env = append(command.Env, goOSEnv+"="+targetOS, goArchEnv+"="+targetArch, cgoEnv+"=0")
 	return command.Run()
 }

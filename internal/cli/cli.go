@@ -23,12 +23,9 @@ func Run(ctx context.Context, args []string, root string, terminal *os.File, std
 	if len(args) > 1 && args[0] == commandHelp {
 		args = append(append([]string(nil), args[1:]...), flagHelpLong)
 	}
-	if len(args) == 2 && isHelp(args[1]) {
-		switch args[0] {
-		case commandInit, commandConnections, commandTools, commandDocs:
-			printHelp(stdout, args[0])
-			return exitSuccess
-		}
+	if len(args) == 2 && isHelp(args[1]) && isKnownCommand(args[0]) {
+		printHelp(stdout, args[0])
+		return exitSuccess
 	}
 
 	var err error
@@ -70,4 +67,13 @@ func reportResult(stderr io.Writer, err error, commandName string) int {
 	}
 	terminal.New(stderr).Error(err.Error())
 	return exitFailure
+}
+
+func isKnownCommand(name string) bool {
+	switch name {
+	case commandInit, commandConnections, commandTools, commandDocs:
+		return true
+	default:
+		return false
+	}
 }

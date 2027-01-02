@@ -10,40 +10,25 @@ import (
 	"github.com/jmurrah/crake/internal/integrations"
 )
 
-type Organization struct {
-	Name string
-	Slug string
-}
-
-type Region struct {
-	Name string
-	Code string
-}
-
 func (c *Client) Organizations(ctx context.Context) ([]Organization, error) {
 	var organizations []Organization
-	_, err := c.request(ctx, "list organizations", http.MethodGet, "/v1/organizations", nil, &organizations)
+	_, err := c.request(ctx, "list organizations", http.MethodGet, organizationsPath, nil, &organizations)
 	return organizations, err
 }
 
 func (c *Client) Regions(ctx context.Context, organization string) ([]Region, error) {
-	var regions struct {
-		All struct{ Specific []Region }
-	}
-	path := projectPath + "/available-regions?organization_slug=" + url.QueryEscape(organization)
+	var regions regionInventory
+	path := projectPath + regionsPath + url.QueryEscape(organization)
 	_, err := c.request(ctx, "list available regions", http.MethodGet, path, nil, &regions)
 	return regions.All.Specific, err
 }
 
 func (c *Client) ProjectNamed(ctx context.Context, organization, name string) (bool, error) {
-	path := "/v1/organizations/" + url.PathEscape(organization) + "/projects"
-	query := url.Values{"search": {name}, "limit": {"50"}}
+	path := organizationsPath + "/" + url.PathEscape(organization) + organizationProjectsPath
+	query := url.Values{"search": {name}, "limit": {projectPageSize}}
 	for offset := 0; ; {
 		query.Set("offset", strconv.Itoa(offset))
-		var page struct {
-			Projects   []struct{ Name string }
-			Pagination *struct{ Count, Offset int }
-		}
+		var page projectInventory
 		if _, err := c.request(ctx, "check project name", http.MethodGet, path+"?"+query.Encode(), nil, &page); err != nil {
 			return false, err
 		}
@@ -70,10 +55,7 @@ func (c *Client) DeleteProject(ctx context.Context, ref, organization string) er
 		return fmt.Errorf("invalid Supabase cleanup target")
 	}
 	path := projectPath + "/" + ref
-	var project struct {
-		Ref          string
-		Organization string `json:"organization_slug"`
-	}
+	var project projectIdentity
 	status, err := c.request(ctx, "verify cleanup target", http.MethodGet, path, nil, &project)
 	if status == http.StatusNotFound {
 		return nil
@@ -91,26 +73,20 @@ func (c *Client) DeleteProject(ctx context.Context, ref, organization string) er
 	return err
 }
 
-func ValidRef(ref string) bool {
-	return projectRef.MatchString(ref)
-}
-
 // ProjectDashboardURL opens the project in the Supabase dashboard.
 func ProjectDashboardURL(ref string) string {
 	if !ValidRef(ref) {
 		return ""
 	}
-	return "https://supabase.com/dashboard/project/" + ref
+	return dashboardURL + ref
 }
 
 func ProjectURL(ref string) string {
-	return "https://" + ref + ".supabase.co"
+	return "https://" + ref + projectURLSuffix
 }
 
 func (c *Client) Create(ctx context.Context, name, org, region, password string) (string, error) {
-	var project struct {
-		Ref string
-	}
+	var project projectCreateResult
 	body := map[string]any{
 		"name": name, "organization_slug": org, "db_pass": password,
 		"region_selection": map[string]string{"type": "specific", "code": region},
@@ -135,11 +111,7 @@ func (c *Client) ProjectStatus(ctx context.Context, ref, organization string) (s
 	if !ValidRef(ref) {
 		return "", fmt.Errorf("invalid Supabase project ref")
 	}
-	var project struct {
-		Ref          string
-		Organization string `json:"organization_slug"`
-		Status       string
-	}
+	var project projectStatusResult
 	if _, err := c.request(ctx, "read project", http.MethodGet, projectPath+"/"+ref, nil, &project); err != nil {
 		return "", err
 	}

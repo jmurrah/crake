@@ -13,8 +13,6 @@ import (
 	"github.com/jmurrah/crake/internal/toolchain"
 )
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestCheckUsesScopedReadOnlyRequests(t *testing.T) {
@@ -82,14 +80,11 @@ func TestVercelStatusUsesPinnedCLISession(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(executable), 0700); err != nil {
 		t.Fatal(err)
 	}
-	script := `#!/bin/sh
-test "$1" = api && test "$2" = '/v9/projects/prj_Example?teamId=team_Example' || exit 1
-case "$VERCEL_TOKEN" in
-  test-token|'') echo '{"id":"prj_Example","accountId":"team_Example"}';;
-  *) echo '{"error":{"code":"forbidden"}}'; exit 1;;
-esac
-`
-	if err := os.WriteFile(executable, []byte(script), 0700); err != nil {
+	script, err := os.ReadFile(filepath.Join("testdata", "vercel.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(executable, script, 0700); err != nil {
 		t.Fatal(err)
 	}
 	entries := []NamedConnection{{Name: "hosting", Connection: Connection{Provider: "vercel", ProjectID: "prj_Example", Account: "team_Example"}}}

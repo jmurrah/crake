@@ -24,17 +24,8 @@ jobs:
         env:
           TARGET_OS: ${{ matrix.os }}
           TARGET_ARCH: ${{ matrix.arch }}
-        run: |
-          mkdir -p payload dist
-          name=crake
-          if [ "$TARGET_OS" = windows ]; then name=crake.exe; fi
-          go run ./internal/toolchain/releasebuild -os "$TARGET_OS" -arch "$TARGET_ARCH" -output "payload/$name"
-          asset="dist/crake-${TARGET_OS}-${TARGET_ARCH}"
-          if [ "$TARGET_OS" = windows ]; then
-            zip -j "$asset.zip" "payload/$name"
-          else
-            tar -czf "$asset.tar.gz" -C payload "$name"
-          fi
+        shell: bash
+        run: bash scripts/release/build-bundle.sh
       - uses: actions/upload-artifact@v7
         with:
           name: crake-${{ matrix.os }}-${{ matrix.arch }}
@@ -52,6 +43,9 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: crake-*
@@ -59,6 +53,5 @@ jobs:
           merge-multiple: true
       - name: Create draft release with checksums
         working-directory: release
-        run: |
-          sha256sum crake-* > SHA256SUMS
-          gh release create "$RELEASE_TAG" crake-* SHA256SUMS --draft --verify-tag --generate-notes
+        shell: bash
+        run: bash ../scripts/release/create-draft.sh

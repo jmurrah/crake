@@ -72,7 +72,7 @@ func Create(ctx context.Context, root, name string, config Config, install Insta
 		if err := runInitializer(ctx, npx, root, target, version, config, install.Log); err != nil {
 			return "", err
 		}
-		if err := scaffold.WriteStarterFile(destination, "AGENTS.md", agentsInstructions); err != nil {
+		if err := scaffold.WriteStarterFile(destination, agentsFile, agentsInstructions); err != nil {
 			return "", fmt.Errorf("write app AGENTS.md: %w", err)
 		}
 		return installedVersion(destination, version), nil

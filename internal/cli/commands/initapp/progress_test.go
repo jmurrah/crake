@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"charm.land/bubbles/v2/spinner"
-
 	"github.com/jmurrah/crake/internal/workflows/initproject"
 )
 

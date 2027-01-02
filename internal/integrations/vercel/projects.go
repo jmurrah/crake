@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 
@@ -15,16 +16,7 @@ func ProjectDashboardURL(teamSlug, name string) string {
 	if teamSlug == "" || name == "" {
 		return ""
 	}
-	return "https://vercel.com/" + url.PathEscape(teamSlug) + "/" + url.PathEscape(name)
-}
-
-type project struct {
-	ID, Name, AccountID string
-}
-
-type projectPage struct {
-	Projects   []project
-	Pagination struct{ Next int64 }
+	return dashboardURL + url.PathEscape(teamSlug) + "/" + url.PathEscape(name)
 }
 
 func (p *projectPage) UnmarshalJSON(data []byte) error {
@@ -32,19 +24,11 @@ func (p *projectPage) UnmarshalJSON(data []byte) error {
 	if len(data) != 0 && data[0] == '[' {
 		return json.Unmarshal(data, &p.Projects)
 	}
-	type collection projectPage
-	return json.Unmarshal(data, (*collection)(p))
-}
-
-func ValidateProjectName(name string) error {
-	if !projectName.MatchString(name) {
-		return fmt.Errorf("Vercel project names must use lowercase letters, digits, and hyphens and contain at most 100 characters")
-	}
-	return nil
+	return json.Unmarshal(data, (*projectCollection)(p))
 }
 
 func (s *Session) ProjectNamed(ctx context.Context, team, name string) (bool, error) {
-	if !teamID.MatchString(team) || !projectName.MatchString(name) {
+	if !validProjectNameForTeam(team, name) {
 		return false, fmt.Errorf("invalid Vercel team or project name; use at most 100 characters")
 	}
 	// Search first. If the result is paginated, traverse the entire team inventory.
@@ -82,26 +66,15 @@ func (s *Session) ProjectNamed(ctx context.Context, team, name string) (bool, er
 	}
 }
 
-type productionEnv struct {
-	Key    string `json:"key"`
-	Value  string `json:"value"`
-	Target string `json:"target"`
-	Type   string `json:"type"`
-}
-
 func (s *Session) CreateProject(ctx context.Context, team, name, databaseURL, publishableKey string) (string, error) {
-	if !teamID.MatchString(team) || !projectName.MatchString(name) {
+	if !validProjectNameForTeam(team, name) {
 		return "", fmt.Errorf("invalid Vercel team or project name")
 	}
-	body := struct {
-		Name                 string          `json:"name"`
-		Framework            string          `json:"framework"`
-		EnvironmentVariables []productionEnv `json:"environmentVariables,omitempty"`
-	}{Name: name, Framework: "nextjs"}
+	body := projectCreateRequest{Name: name, Framework: nextFramework}
 	if databaseURL != "" {
 		body.EnvironmentVariables = []productionEnv{
-			{Key: "NEXT_PUBLIC_SUPABASE_URL", Value: databaseURL, Target: productionTarget, Type: "plain"},
-			{Key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", Value: publishableKey, Target: productionTarget, Type: "plain"},
+			{Key: integrations.NextSupabaseURLEnv, Value: databaseURL, Target: productionTarget, Type: plainEnvType},
+			{Key: integrations.NextSupabaseKeyEnv, Value: publishableKey, Target: productionTarget, Type: plainEnvType},
 		}
 	}
 	payload, err := json.Marshal(body)
@@ -109,10 +82,10 @@ func (s *Session) CreateProject(ctx context.Context, team, name, databaseURL, pu
 		return "", err
 	}
 	var result project
-	err = s.apiInput(ctx, projectCreateAPI+"?teamId="+team, "", &result, string(payload), "-X", "POST", "--input", "-")
+	err = s.apiInput(ctx, projectCreateAPI+"?teamId="+team, "", &result, string(payload), methodFlag, http.MethodPost, inputFlag, "-")
 	if failure, ok := err.(*apiFailure); ok {
 		switch failure.code {
-		case "bad_request", "forbidden", "unauthorized", "not_authorized", "login_required", "conflict", "project_already_exists", "invalid_project_name":
+		case badRequestCode, forbiddenCode, unauthorizedCode, notAuthorizedCode, loginRequiredCode, conflictCode, projectExistsCode, invalidProjectNameCode:
 			return "", &integrations.CreateRejected{Cause: err}
 		}
 	}
@@ -133,9 +106,9 @@ func (s *Session) VerifyProject(ctx context.Context, target Target) error {
 	if err := s.api(ctx, projectsAPI+"/"+target.Project+"?teamId="+target.Team, "", &result); err != nil {
 		if failure, ok := err.(*apiFailure); ok {
 			switch failure.code {
-			case "login_required", "unauthorized", "not_authorized":
+			case loginRequiredCode, unauthorizedCode, notAuthorizedCode:
 				return ErrSignInRequired
-			case "forbidden":
+			case forbiddenCode:
 				return &integrations.AccessDenied{Provider: "Vercel", Operation: "read project", Status: 403}
 			}
 		}
@@ -165,5 +138,5 @@ func (s *Session) DeleteProject(ctx context.Context, target Target) error {
 		return fmt.Errorf("Vercel cleanup target identity did not match the selected team")
 	}
 	path := projectsAPI + "/" + target.Project
-	return s.api(ctx, path+"?teamId="+target.Team, "", nil, "-X", "DELETE", "--confirm-name", path)
+	return s.api(ctx, path+"?teamId="+target.Team, "", nil, methodFlag, http.MethodDelete, confirmNameFlag, path)
 }

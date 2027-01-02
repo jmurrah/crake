@@ -2,7 +2,6 @@ package vercel
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,12 +12,6 @@ import (
 	"github.com/jmurrah/crake/internal/toolchain"
 )
 
-// Session uses supported Vercel CLI authentication without reading its credential store.
-type Session struct {
-	path  string
-	token string
-}
-
 func OpenSession(ctx context.Context, token string) (*Session, error) {
 	path, err := toolchain.Lookup(ctx, toolchain.Vercel)
 	if err != nil {
@@ -28,9 +21,9 @@ func OpenSession(ctx context.Context, token string) (*Session, error) {
 }
 
 func (s *Session) Login(ctx context.Context, input *os.File, output io.Writer) error {
-	command := cliCommand(ctx, s.path, "login")
+	command := cliCommand(ctx, s.path, loginCommand)
 	command.Env = slices.DeleteFunc(command.Env, func(entry string) bool {
-		return strings.HasPrefix(strings.ToUpper(entry), "CI=")
+		return strings.HasPrefix(strings.ToUpper(entry), ciEnvPrefix)
 	})
 	command.Stdin, command.Stdout, command.Stderr = input, output, output
 	if err := command.Run(); err != nil {
@@ -43,17 +36,12 @@ func (s *Session) Login(ctx context.Context, input *os.File, output io.Writer) e
 	return nil
 }
 
-// ErrSignInRequired means the selected Vercel credential cannot authenticate.
-var ErrSignInRequired = errors.New("Vercel sign-in required")
-
 func (s *Session) Account(ctx context.Context) (string, error) {
-	var result struct {
-		User struct{ Username string }
-	}
-	if err := s.api(ctx, "/v2/user", "", &result); err != nil {
+	var result userAccount
+	if err := s.api(ctx, userAPI, "", &result); err != nil {
 		if failure, ok := err.(*apiFailure); ok {
 			switch failure.code {
-			case "login_required", "not_authorized", "unauthorized":
+			case loginRequiredCode, notAuthorizedCode, unauthorizedCode:
 				return "", ErrSignInRequired
 			}
 		}
@@ -65,18 +53,11 @@ func (s *Session) Account(ctx context.Context) (string, error) {
 	return result.User.Username, nil
 }
 
-type Team struct {
-	ID, Slug, Name string
-}
-
 func (s *Session) Teams(ctx context.Context) ([]Team, error) {
 	var teams []Team
 	var cursor int64
 	for {
-		var page struct {
-			Teams      []Team
-			Pagination struct{ Next int64 }
-		}
+		var page teamPage
 		path := teamsAPI
 		if cursor != 0 {
 			path += "?until=" + strconv.FormatInt(cursor, 10)

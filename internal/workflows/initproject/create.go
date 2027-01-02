@@ -5,22 +5,10 @@ import (
 	"fmt"
 
 	"github.com/jmurrah/crake/internal/connections"
-	supabaseapi "github.com/jmurrah/crake/internal/integrations/supabase"
-	"github.com/jmurrah/crake/internal/integrations/vercel"
 	"github.com/jmurrah/crake/internal/scaffold"
 	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
 	supabaseapp "github.com/jmurrah/crake/internal/scaffold/providers/supabase"
 )
-
-type Setup struct {
-	Root             string
-	Database         *supabaseapi.Client
-	DatabasePassword string
-	Hosting          *vercel.Session
-	Install          nextjs.InstallOutput
-	Progress         func(string)
-	Stage            func(Stage, func() error) error
-}
 
 func (s *State) Run(ctx context.Context, setup Setup) error {
 	if s.Organization != "" && setup.Database == nil {

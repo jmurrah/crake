@@ -10,12 +10,6 @@ import (
 	"github.com/jmurrah/crake/internal/integrations"
 )
 
-type Client struct {
-	token string
-	url   string
-	http  *http.Client
-}
-
 func New(token string) *Client {
 	return &Client{token: token, url: managementURL, http: &http.Client{
 		Timeout: requestTimeout,

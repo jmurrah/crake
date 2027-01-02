@@ -10,49 +10,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 
-	"github.com/jmurrah/crake/internal/integrations/supabase"
+	"github.com/jmurrah/crake/internal/integrations"
 	"github.com/jmurrah/crake/internal/integrations/vercel"
 	"github.com/jmurrah/crake/internal/scaffold"
-	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
-)
-
-const (
-	receiptSuffix = ".crake-init.json"
-	lockSuffix    = ".lock"
-	ownerFile     = ".crake-init-owner"
-)
-
-var attemptID = regexp.MustCompile("^[a-f0-9]{32}$")
-
-type Plan struct {
-	Name         string
-	Next         nextjs.Config `json:"-"`
-	Organization string        `json:",omitempty"`
-	Region       string        `json:",omitempty"`
-	TeamSlug     string        `json:"-"`
-	Team         string        `json:",omitempty"`
-	DeployNow    bool          `json:",omitempty"`
-}
-
-type State struct {
-	Plan
-	ID                string
-	DatabaseRef       string `json:",omitempty"`
-	HostingProject    string `json:",omitempty"`
-	PendingCreate     string `json:",omitempty"`
-	DeploymentAttempt string `json:",omitempty"`
-	DeploymentURL     string `json:"-"`
-	CleanupStarted    bool   `json:",omitempty"`
-
-	destination string
-	receipt     string
-}
-
-const (
-	pendingDatabase = "Supabase"
-	pendingHosting  = "Vercel"
 )
 
 func Paths(root, name string) (destination, receipt string, err error) {
@@ -65,11 +26,11 @@ func Paths(root, name string) (destination, receipt string, err error) {
 
 // Reserve prevents two Crake processes from changing the same guided attempt.
 func Reserve(receipt string) (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(receipt), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(receipt), receiptDirMode); err != nil {
 		return nil, err
 	}
 	path := receipt + lockSuffix
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, receiptFileMode)
 	if errors.Is(err, os.ErrExist) {
 		return nil, fmt.Errorf("init attempt is locked at %s; check whether another Crake process is running", path)
 	}
@@ -109,7 +70,7 @@ func Load(root, name string) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > 64*1024 {
+	if !info.Mode().IsRegular() || info.Size() > maxReceiptBytes {
 		return nil, fmt.Errorf("invalid init receipt at %s", receipt)
 	}
 	data, err := os.ReadFile(receipt)
@@ -126,31 +87,8 @@ func Load(root, name string) (*State, error) {
 	return &state, nil
 }
 
-func (s *State) valid() bool {
-	if !attemptID.MatchString(s.ID) || (s.Team == "" && s.Organization == "") {
-		return false
-	}
-	if s.DatabaseRef != "" && (s.Organization == "" || !supabase.ValidRef(s.DatabaseRef)) {
-		return false
-	}
-	if s.HostingProject != "" && !s.target().Valid() {
-		return false
-	}
-	if s.DeploymentAttempt != "" && (!attemptID.MatchString(s.DeploymentAttempt) || s.HostingProject == "") {
-		return false
-	}
-	switch s.PendingCreate {
-	case pendingDatabase:
-		return s.DatabaseRef == "" && s.Organization != "" && s.HostingProject == ""
-	case pendingHosting:
-		return s.HostingProject == "" && s.Team != "" && (s.Organization == "" || s.DatabaseRef != "" || s.CleanupStarted)
-	default:
-		return s.PendingCreate == ""
-	}
-}
-
 func newAttemptID() string {
-	var id [16]byte
+	var id [integrations.AttemptIDBytes]byte
 	rand.Read(id[:])
 	return hex.EncodeToString(id[:])
 }
@@ -166,7 +104,7 @@ func (s *State) save() error {
 	if err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(s.receipt), ".crake-init-")
+	file, err := os.CreateTemp(filepath.Dir(s.receipt), receiptTempPrefix)
 	if err != nil {
 		return err
 	}

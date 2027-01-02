@@ -7,10 +7,6 @@ import (
 	"time"
 )
 
-func ValidPublishableKey(key string) bool {
-	return keyValue.MatchString(key)
-}
-
 func (c *Client) WaitReady(ctx context.Context, ref string) error {
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
@@ -18,25 +14,21 @@ func (c *Client) WaitReady(ctx context.Context, ref string) error {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
-		var services []struct {
-			Name    string
-			Status  string
-			Healthy bool
-		}
+		var services []serviceHealth
 		status, err := c.request(ctx, "check service health", http.MethodGet, projectPath+"/"+ref+healthPath, nil, &services)
 		switch {
 		case err == nil:
 			var db, rest bool
 			for _, service := range services {
-				if service.Healthy && service.Status == activeHealthy {
-					db = db || service.Name == "db"
-					rest = rest || service.Name == "rest"
+				if service.Healthy && service.Status == ActiveHealthy {
+					db = db || service.Name == dbService
+					rest = rest || service.Name == restService
 				}
 			}
 			if db && rest {
 				return nil
 			}
-		case status != 0 && status != http.StatusNotFound && status != http.StatusTooManyRequests && status < 500:
+		case status != 0 && status != http.StatusNotFound && status != http.StatusTooManyRequests && status < http.StatusInternalServerError:
 			return err
 		}
 		select {
@@ -49,11 +41,7 @@ func (c *Client) WaitReady(ctx context.Context, ref string) error {
 
 func (c *Client) PublishableKey(ctx context.Context, ref string) (string, error) {
 	path := projectPath + "/" + ref + apiKeysPath
-	type apiKey struct {
-		ID   string
-		Type string
-		Key  string `json:"api_key"`
-	}
+
 	var keys []apiKey
 	_, err := c.request(ctx, "list API keys", http.MethodGet, path+"?reveal=false", nil, &keys)
 	if err != nil {
@@ -61,7 +49,7 @@ func (c *Client) PublishableKey(ctx context.Context, ref string) (string, error)
 	}
 	var key apiKey
 	for _, candidate := range keys {
-		if candidate.Type != "publishable" {
+		if candidate.Type != publishableKeyType {
 			continue
 		}
 		if ValidPublishableKey(candidate.Key) {
@@ -80,7 +68,7 @@ func checkedPublishableKey(kind, key string, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if kind != "publishable" || !ValidPublishableKey(key) {
+	if kind != publishableKeyType || !ValidPublishableKey(key) {
 		return "", fmt.Errorf("Supabase returned an invalid publishable key")
 	}
 	return key, nil

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jmurrah/crake/internal/cli/internal/command"
 	"github.com/jmurrah/crake/internal/cli/internal/terminal"
@@ -16,25 +15,18 @@ import (
 	"github.com/jmurrah/crake/internal/scaffold"
 )
 
-const (
-	projectFlag   = "--project"
-	offlineFlag   = "--offline"
-	statusTimeout = time.Minute
-)
-
 func Run(ctx context.Context, args []string, root string, output io.Writer) error {
-	const usage = "expected crake connections [<connection>] [--project <name>] [--offline]"
 	offline := false
 	var name, project string
 	for i := 0; i < len(args); i++ {
 		switch arg := args[i]; {
-		case arg == projectFlag && project == "" && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") && args[i+1] != "":
+		case arg == ProjectFlag && project == "" && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") && args[i+1] != "":
 			i++
 			project = args[i]
-		case arg == offlineFlag && !offline:
+		case arg == OfflineFlag && !offline:
 			offline = true
 		case strings.HasPrefix(arg, "-") || name != "" || arg == "":
-			return command.UsageError(usage)
+			return command.UsageError("expected " + Usage)
 		default:
 			name = arg
 		}

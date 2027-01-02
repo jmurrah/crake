@@ -31,6 +31,8 @@ The CLI calls workflows and integration operations. App workflows compose framew
 - Pass cancellation through HTTP and subprocesses. Keep results on stdout when a command has a result channel. Send progress and diagnostics to stderr. Report invalid input, denied access, missing evidence, execution failure, and uncertain remote outcomes distinctly.
 - Use the official upstream framework initializer. It owns the starter, dependencies, lockfile, and ignore rules. The generated app runs with its normal framework tools and public provider configuration.
 
+For file-level ownership within a package, use the [code organization standards](docs/code-standards.md). CI and release workflows define job orchestration; `scripts/ci/` and `scripts/release/` own execution logic. For a practical trace through the current code, see the [code walkthrough](docs/code-walkthrough.md).
+
 ## Read by change
 
 | Change | Read | What to establish |
@@ -39,6 +41,7 @@ The CLI calls workflows and integration operations. App workflows compose framew
 | Terminal appearance, prompts, and human-facing output | [Terminal style guide](docs/terminal-style.md) | Visual consistency, feedback, accessible rendering, output streams, and verification |
 | Guided init and first provider connections | [Guided init](docs/init-onboarding.md) | Prompt order, account and target evidence, supported session interfaces, local bindings, and acceptance |
 | Next.js setup, Supabase, Vercel, GitHub, or authentication | [Provider integrations](docs/integrations.md) | Supported interface, credential source, operation authority, output and recovery |
+| File organization, definitions, workflow YAML, and scripts | [Code standards](docs/code-standards.md) | Owning package, shared values/rules, script or fixture placement |
 | Developer commands, fixtures, readiness, or acceptance tests | [Development and verification](docs/development-and-verification.md) | Environment, fixture, execution authority, positive and denial cases, cleanup |
 | Release routing, approvals, deployment, or migration rollout | [Release and recovery](docs/release-and-recovery.md) | Failed and intended revisions, trusted owner, approval inputs, receipt and independent verification |
 | Resource ownership, OpenTofu, Score, Docker Compose, or AWS | [Infrastructure and workloads](docs/infrastructure.md) | Resource owner, target and backend, generated artifacts, permissions and compatibility |

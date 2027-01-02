@@ -12,13 +12,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-)
 
-// InstallOutput controls how the caller presents the installer and its output.
-type InstallOutput struct {
-	Log io.Writer
-	Run func(ctx context.Context, label string, work func(context.Context) (string, error)) error
-}
+	"github.com/jmurrah/crake/internal/integrations"
+)
 
 func (o InstallOutput) stage(ctx context.Context, label string, work func(context.Context) (string, error)) error {
 	if o.Run == nil {
@@ -36,7 +32,7 @@ func (o InstallOutput) diagnose(err error) error {
 }
 
 func resolveInitializer(ctx context.Context, npm, root string, log io.Writer) (string, error) {
-	command := initializerCommand(ctx, npm, root, "view", nextInitializerPackage+"@latest", "version", "--json")
+	command := initializerCommand(ctx, npm, root, npmViewCommand, nextInitializerPackage+latestVersionTag, npmVersionField, npmJSONFlag)
 	command.Stderr = log
 	output, err := command.Output()
 	if err != nil {
@@ -53,7 +49,7 @@ func resolveInitializer(ctx context.Context, npm, root string, log io.Writer) (s
 }
 
 func runInitializer(ctx context.Context, npx, root, target, version string, config Config, log io.Writer) error {
-	args := append([]string{"--yes", nextInitializerPackage + "@" + version, target}, config.arguments()...)
+	args := append([]string{yesFlag, nextInitializerPackage + "@" + version, target}, config.arguments()...)
 	command := initializerCommand(ctx, npx, root, args...)
 	command.Stdout, command.Stderr = log, log
 	return command.Run()
@@ -68,9 +64,9 @@ func InstallPackages(ctx context.Context, destination string, config Config, ins
 	if err != nil {
 		return fmt.Errorf("check %s: %w", config.PackageManager, err)
 	}
-	verb := "add"
+	verb := addCommand
 	if config.PackageManager == NPM {
-		verb = "install"
+		verb = installCommand
 	}
 	err = install.stage(ctx, "Installing Supabase SDK with "+config.PackageManager, func(ctx context.Context) (string, error) {
 		command := initializerCommand(ctx, manager, destination, append([]string{verb}, packages...)...)
@@ -86,7 +82,7 @@ func InstallPackages(ctx context.Context, destination string, config Config, ins
 func installedVersion(destination, initializerVersion string) string {
 	data, err := os.ReadFile(filepath.Join(destination, nextPackageManifest))
 	if err == nil {
-		var manifest struct{ Version string }
+		var manifest packageManifest
 		if json.Unmarshal(data, &manifest) == nil && packageVersion.MatchString(manifest.Version) {
 			return "Installed Next.js " + manifest.Version
 		}
@@ -103,13 +99,9 @@ func initializerCommand(ctx context.Context, executable, root string, args ...st
 	}
 	command := exec.CommandContext(ctx, executable, args...)
 	command.Dir = root
-	command.Env = slices.DeleteFunc(command.Environ(), func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
-		name = strings.ToUpper(name)
-		return strings.HasPrefix(name, "SUPABASE_") || strings.HasPrefix(name, "VERCEL_")
-	})
+	command.Env = slices.DeleteFunc(command.Environ(), integrations.IsProviderEnvironment)
 	if shim {
-		command.Env = append(command.Env, "NoDefaultCurrentDirectoryInExePath=1")
+		command.Env = append(command.Env, integrations.NoCurrentDirExecutableEnv)
 	}
 	return command
 }

@@ -11,20 +11,6 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-const (
-	showTerminalCursor = "\x1b[?25h"
-	hideTerminalCursor = "\x1b[?25l"
-	querySyncOutput    = "\x1b[?2026$p"
-	queryUnicodeMode   = "\x1b[?2027$p"
-)
-
-// formCursor keeps the terminal cursor hidden between consecutive Huh forms.
-// The form renderer restores it when each form exits.
-type formCursor struct {
-	term.File
-	hidden bool
-}
-
 func newFormCursor(input *os.File, output io.Writer) *formCursor {
 	file, ok := output.(term.File)
 	if !ok || input == nil || !term.IsTerminal(input.Fd()) || !term.IsTerminal(file.Fd()) {

@@ -31,8 +31,6 @@ func (s *State) setupHosting(ctx context.Context, setup Setup) error {
 	return nil
 }
 
-var ErrDeployment = errors.New("Production deployment incomplete")
-
 func (s *State) DeferDeployment() error {
 	s.DeployNow = false
 	if err := s.save(); err != nil {

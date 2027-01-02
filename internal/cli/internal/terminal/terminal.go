@@ -5,27 +5,24 @@ import (
 	"fmt"
 	"image/color"
 	"io"
-	"os"
 
 	"charm.land/lipgloss/v2"
 )
 
-type Printer struct{ out io.Writer }
-
 func New(out io.Writer) Printer { return Printer{out: out} }
 
 // Accent uses the terminal's cyan palette, as in the Zsh prompt.
-func Accent(_ bool) color.Color { return lipgloss.Color("6") }
+func Accent(_ bool) color.Color { return lipgloss.Color(AccentColor) }
 
 func (p Printer) marker(text, color string) string {
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+	if !ColorEnabled() {
 		return text
 	}
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(text)
 }
 
 func (p Printer) Section(text string) {
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+	if !ColorEnabled() {
 		p.Line(text)
 		return
 	}
@@ -38,9 +35,13 @@ func (p Printer) Row(label, value string) {
 	p.Line("  " + fmt.Sprintf("%-18s", label) + value)
 }
 
-func (p Printer) Success(text string) { p.Line("  " + p.marker("✓", "2") + " " + text) }
-func (p Printer) Step(text string)    { p.Line("  · " + text) }
-func (p Printer) Error(text string)   { p.Line(p.marker("✗", "1") + " " + text) }
-func (p Printer) Prompt(text string)  { lipgloss.Fprint(p.out, "  ? "+text) }
+func (p Printer) Success(text string) {
+	p.Line("  " + p.marker(SuccessMark, SuccessColor) + " " + text)
+}
+func (p Printer) Step(text string)   { p.Line("  " + StepMark + " " + text) }
+func (p Printer) Error(text string)  { p.Line(p.marker(FailureMark, FailureColor) + " " + text) }
+func (p Printer) Prompt(text string) { lipgloss.Fprint(p.out, "  ? "+text) }
 
-func (p Printer) Failure(text string) { p.Line("  " + p.marker("✗", "1") + " " + text) }
+func (p Printer) Failure(text string) {
+	p.Line("  " + p.marker(FailureMark, FailureColor) + " " + text)
+}

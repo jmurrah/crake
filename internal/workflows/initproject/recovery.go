@@ -21,12 +21,6 @@ func (s *State) AuthorizeDeploymentRetry(ctx context.Context, hosting *vercel.Se
 	return s.save()
 }
 
-// UnresolvedCreate reports a fresh inventory check for an unconfirmed create.
-type UnresolvedCreate struct {
-	Provider, Owner, Name string
-	Exists                bool
-}
-
 func (e *UnresolvedCreate) Error() string {
 	if e.Exists {
 		return fmt.Sprintf("%s now lists %q in %s, but the create attempt did not confirm ownership; check the provider dashboard and resolve it manually before retrying", e.Provider, e.Name, e.Owner)

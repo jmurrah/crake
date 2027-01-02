@@ -33,17 +33,12 @@ func TestBrowserSessionUsesFreshProviderCredential(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(executable), 0700); err != nil {
 		t.Fatal(err)
 	}
-	const freshToken = "sbp_oauth_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	shim := `#!/bin/sh
-set -eu
-test "$*" = 'login --agent=no --profile supabase'
-test "$SUPABASE_NO_KEYRING" = 1
-test -z "${SUPABASE_ACCESS_TOKEN+x}"
-test "$PWD" = "$SUPABASE_HOME" || test "$PWD" = "/private$SUPABASE_HOME"
-umask 077
-printf '%s\n' '` + freshToken + `' > "$SUPABASE_HOME/access-token"
-`
-	if err := os.WriteFile(executable, []byte(shim), 0700); err != nil {
+
+	shim, err := os.ReadFile(filepath.Join("testdata", "supabase-login.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(executable, shim, 0700); err != nil {
 		t.Fatal(err)
 	}
 	client, err := BrowserSession(context.Background(), nil, nil)
@@ -79,8 +74,6 @@ func TestAccountExplainsWrongCredential(t *testing.T) {
 		}
 	}
 }
-
-type testTransport func(*http.Request) (*http.Response, error)
 
 func (f testTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f(r)

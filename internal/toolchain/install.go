@@ -17,14 +17,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
-)
 
-const (
-	installTimeout   = 5 * time.Minute
-	versionTimeout   = 15 * time.Second
-	maxArchiveBytes  = 256 << 20
-	maxExpandedBytes = 512 << 20
+	"github.com/jmurrah/crake/internal/integrations"
 )
 
 // Install verifies the pinned archive and publishes the executable as a unit.
@@ -45,15 +39,15 @@ func (t Tool) Install(ctx context.Context, debug io.Writer) error {
 	}
 	destination := filepath.Dir(executable)
 	parent := filepath.Dir(destination)
-	if err := os.MkdirAll(parent, 0700); err != nil {
+	if err := os.MkdirAll(parent, privateDirMode); err != nil {
 		return err
 	}
-	staging, err := os.MkdirTemp(parent, ".install-")
+	staging, err := os.MkdirTemp(parent, installTempPrefix)
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(staging)
-	archive := filepath.Join(staging, "release.tar.gz")
+	archive := filepath.Join(staging, releaseArchiveFile)
 
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
@@ -150,7 +144,7 @@ func extractExecutable(archive, member, executable string) error {
 		if header.Typeflag != tar.TypeReg || header.Size <= 0 {
 			return fmt.Errorf("invalid executable member %s", member)
 		}
-		output, err := os.OpenFile(executable, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0700)
+		output, err := os.OpenFile(executable, os.O_WRONLY|os.O_CREATE|os.O_EXCL, executableMode)
 		if err != nil {
 			return err
 		}
@@ -162,11 +156,11 @@ func extractExecutable(archive, member, executable string) error {
 func (t Tool) verifyVersion(ctx context.Context, executable string, debug io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, "--version")
+	cmd := exec.CommandContext(ctx, executable, versionFlag)
 	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(value string) bool {
 		return strings.HasPrefix(strings.ToUpper(value), strings.ToUpper(t.Name)+"_")
 	})
-	cmd.Env = append(cmd.Env, "SUPABASE_TELEMETRY_DISABLED=1", "VERCEL_TELEMETRY_DISABLED=1")
+	cmd.Env = append(cmd.Env, integrations.SupabaseTelemetryOff, integrations.VercelTelemetryOff)
 	output, err := cmd.CombinedOutput()
 	if debug != nil {
 		_, _ = debug.Write(output)

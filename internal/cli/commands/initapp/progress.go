@@ -5,30 +5,14 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/term"
-
 	"github.com/jmurrah/crake/internal/cli/internal/terminal"
 	"github.com/jmurrah/crake/internal/workflows/initproject"
 )
-
-type progressLine struct {
-	label, doneLabel string
-	status           string
-}
-
-type progressDisplay struct {
-	out                io.Writer
-	animated, color    bool
-	lines              []progressLine
-	frame, rows, width int
-	mu                 sync.Mutex
-	stop, stopped      chan struct{}
-}
 
 func startProgress(out io.Writer, animated, color bool, lines []progressLine) *progressDisplay {
 	p := &progressDisplay{out: out, animated: animated, color: color, lines: lines}
@@ -54,7 +38,7 @@ func startProgress(out io.Writer, animated, color bool, lines []progressLine) *p
 	p.stop, p.stopped = make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(p.stopped)
-		ticker := time.NewTicker(100 * time.Millisecond)
+		ticker := time.NewTicker(progressInterval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -78,26 +62,26 @@ func (p *progressDisplay) render() {
 	}
 	p.rows = 0
 	for _, line := range p.lines {
-		mark, label := "·", line.label
+		mark, label := terminal.StepMark, line.label
 		switch line.status {
-		case "running":
+		case statusRunning:
 			mark = spinner.MiniDot.Frames[p.frame]
-		case "done":
-			mark = "✓"
+		case statusDone:
+			mark = terminal.SuccessMark
 			if line.doneLabel != "" {
 				label = line.doneLabel
 			}
-		case "failed":
-			mark = "✗"
+		case statusFailed:
+			mark = terminal.FailureMark
 		}
 		if p.color {
 			color := terminal.Accent(true)
 			if line.status == "" {
-				color = lipgloss.Color("8")
-			} else if line.status == "done" {
-				color = lipgloss.Color("2")
-			} else if line.status == "failed" {
-				color = lipgloss.Color("1")
+				color = lipgloss.Color(terminal.MutedColor)
+			} else if line.status == statusDone {
+				color = lipgloss.Color(terminal.SuccessColor)
+			} else if line.status == statusFailed {
+				color = lipgloss.Color(terminal.FailureColor)
 			}
 			mark = lipgloss.NewStyle().Foreground(color).Render(mark)
 		}
@@ -113,7 +97,7 @@ func (p *progressDisplay) render() {
 
 func (p *progressDisplay) run(index int, work func() error) error {
 	p.mu.Lock()
-	p.lines[index].status = "running"
+	p.lines[index].status = statusRunning
 	if p.animated {
 		p.render()
 	}
@@ -121,9 +105,9 @@ func (p *progressDisplay) run(index int, work func() error) error {
 	err := work()
 	p.mu.Lock()
 	if err == nil {
-		p.lines[index].status = "done"
+		p.lines[index].status = statusDone
 	} else {
-		p.lines[index].status = "failed"
+		p.lines[index].status = statusFailed
 	}
 	if p.animated {
 		p.render()
@@ -181,17 +165,11 @@ func (p *progressDisplay) close() {
 }
 
 func creationProgress(out io.Writer, animated, color bool, stages []initproject.Stage) (*progressDisplay, func(initproject.Stage, func() error) error) {
-	labels := map[initproject.Stage]progressLine{
-		initproject.AppStage:            {label: "Create Next.js app", doneLabel: "Created Next.js app"},
-		initproject.DatabaseStage:       {label: "Create Supabase project", doneLabel: "Created Supabase project"},
-		initproject.DatabaseConfigStage: {label: "Connect Supabase", doneLabel: "Connected Supabase"},
-		initproject.HostingStage:        {label: "Connect Vercel project", doneLabel: "Connected Vercel project"},
-		initproject.DeploymentStage:     {label: "Deploy to Vercel Production", doneLabel: "Deployed to Vercel Production"},
-	}
+
 	lines := make([]progressLine, len(stages))
 	index := make(map[initproject.Stage]int, len(stages))
 	for i, stage := range stages {
-		lines[i], index[stage] = labels[stage], i
+		lines[i], index[stage] = stageLabels[stage], i
 	}
 	p := startProgress(out, animated, color, lines)
 	return p, func(stage initproject.Stage, work func() error) error {

@@ -6,69 +6,8 @@ import (
 	"strings"
 
 	"github.com/jmurrah/crake/internal/integrations"
-	supabaseapi "github.com/jmurrah/crake/internal/integrations/supabase"
 	vercelapi "github.com/jmurrah/crake/internal/integrations/vercel"
 )
-
-type State string
-
-const (
-	Configured       State = "Configured"
-	Verified         State = "Verified"
-	NeedsCredentials State = "Needs credentials"
-	NeedsAccess      State = "Access denied"
-	Unsupported      State = "Unsupported"
-	Failed           State = "Failed"
-	Invalid          State = "Invalid"
-	Attention        State = "Needs attention"
-)
-
-type Result struct {
-	NamedConnection
-	State  State
-	Detail string
-}
-
-type verifier struct {
-	authEnv  string
-	validate func(Connection) string
-	check    func(context.Context, Connection, string) (State, string, error)
-}
-
-var verifiers = map[string]verifier{
-	"supabase": {
-		authEnv: supabaseapi.AccessTokenEnv,
-		validate: func(c Connection) string {
-			if !supabaseapi.ValidRef(c.ProjectID) {
-				return "invalid Supabase project ref"
-			}
-			return ""
-		},
-		check: func(ctx context.Context, c Connection, token string) (State, string, error) {
-			status, err := supabaseapi.New(token).ProjectStatus(ctx, c.ProjectID, c.Account)
-			if status == "ACTIVE_HEALTHY" {
-				return Verified, "Supabase status " + status, err
-			}
-			return Attention, "Supabase status " + status, err
-		},
-	},
-	"vercel": {
-		authEnv: vercelapi.TokenEnv,
-		validate: func(c Connection) string {
-			if !(vercelapi.Target{Team: c.Account, Project: c.ProjectID}).Valid() {
-				return "valid Vercel team and project IDs are required"
-			}
-			return ""
-		},
-		check: func(ctx context.Context, c Connection, token string) (State, string, error) {
-			session, err := vercelapi.OpenSession(ctx, token)
-			if err == nil {
-				err = session.VerifyProject(ctx, vercelapi.Target{Team: c.Account, Project: c.ProjectID})
-			}
-			return Verified, "project read access confirmed", err
-		},
-	},
-}
 
 // Check verifies read access to each declared target. Offline checks use local data only.
 func Check(ctx context.Context, entries []NamedConnection, offline bool, getenv func(string) string) []Result {

@@ -1,16 +1,5 @@
 package initproject
 
-// Stage identifies a user-visible part of guided project creation.
-type Stage string
-
-const (
-	AppStage            Stage = "app"
-	DatabaseStage       Stage = "database"
-	DatabaseConfigStage Stage = "database-config"
-	HostingStage        Stage = "hosting"
-	DeploymentStage     Stage = "deployment"
-)
-
 // Stages lists the work selected for this project, in execution order.
 func (s *State) Stages() []Stage {
 	var stages []Stage

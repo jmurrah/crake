@@ -13,12 +13,12 @@ import (
 
 func setupTools(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(args) < 2 || args[0] != subcommandSetup {
-		return command.UsageError("select tools with crake tools setup <tool>...")
+		return command.UsageError(toolsSelectionUsage)
 	}
 	var debug io.Writer
 	var tools []toolchain.Tool
 	for _, name := range args[1:] {
-		if name == flagDebug {
+		if name == command.DebugFlag {
 			debug = stderr
 			continue
 		}

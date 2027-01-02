@@ -7,40 +7,15 @@ import (
 	"io"
 	"os"
 
-	"charm.land/huh/v2"
-
 	"github.com/jmurrah/crake/internal/cli/internal/terminal"
 	"github.com/jmurrah/crake/internal/integrations/supabase"
 	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
 	"github.com/jmurrah/crake/internal/workflows/initproject"
 )
 
-const (
-	noneOption     = "none"
-	nextOption     = "nextjs"
-	supabaseOption = "supabase"
-	vercelOption   = "vercel"
-	skipDeployment = "skip"
-	deployNow      = "deploy"
-	keepOption     = "keep"
-	retryOption    = "retry"
-	cleanupOption  = "cleanup"
-	guidedDocs     = "https://github.com/jmurrah/crake#guided-init"
-)
-
-var errCancelled = errors.New("project setup cancelled")
-
-type wizard struct {
-	input  *os.File
-	plain  *bufio.Reader
-	output io.Writer
-	cursor *formCursor
-	ui     terminal.Printer
-}
-
 func guided(ctx context.Context, root, name string, input *os.File, stderr io.Writer, install nextjs.InstallOutput) error {
 	w := wizard{input: input, output: stderr, ui: terminal.New(stderr)}
-	if os.Getenv("TERM") == "dumb" || os.Getenv("CRAKE_PLAIN_PROMPTS") == "1" {
+	if terminal.IsDumb() || os.Getenv(plainPromptsEnv) == plainPromptsEnabled {
 		w.plain = bufio.NewReader(input)
 	} else {
 		w.cursor = newFormCursor(input, stderr)
@@ -95,11 +70,7 @@ func (w wizard) prepare(ctx context.Context, root, name string, install nextjs.I
 				w.ui.Step("Continuing may deploy the local app to Production.")
 			}
 			if !state.CleanupStarted && len(state.Resources()) > 0 {
-				choice, choiceErr := w.selectOne(ctx, "Unfinished project", []huh.Option[string]{
-					huh.NewOption("Continue setup", retryOption),
-					huh.NewOption("Review cloud cleanup", cleanupOption),
-					huh.NewOption("Cancel", keepOption),
-				})
+				choice, choiceErr := w.selectOne(ctx, unfinishedPrompt, unfinishedOptions)
 				err = choiceErr
 				if err == nil && choice == keepOption {
 					err = errCancelled
@@ -108,7 +79,7 @@ func (w wizard) prepare(ctx context.Context, root, name string, install nextjs.I
 					state.CleanupStarted = true
 				}
 			} else if !state.CleanupStarted {
-				err = w.confirm(ctx, "Continue this setup?", "Continue", "Cancel")
+				err = w.confirm(ctx, resumePrompt, "Continue", "Cancel")
 			}
 		}
 		if err == nil {

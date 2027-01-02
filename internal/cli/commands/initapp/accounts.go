@@ -5,18 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"charm.land/huh/v2"
-
 	"github.com/jmurrah/crake/internal/integrations/supabase"
 	"github.com/jmurrah/crake/internal/integrations/vercel"
 	"github.com/jmurrah/crake/internal/workflows/initproject"
-)
-
-const (
-	signInOption = "login"
-	tokenOption  = "token"
 )
 
 func (w wizard) databaseSession(ctx context.Context) (*supabase.Client, error) {
@@ -25,10 +20,7 @@ func (w wizard) databaseSession(ctx context.Context) (*supabase.Client, error) {
 		client = supabase.New(token)
 	}
 	for {
-		options := []huh.Option[string]{
-			huh.NewOption("Sign in with your browser", signInOption),
-			huh.NewOption("Use a personal access token", tokenOption),
-		}
+		options := slices.Clone(supabaseSignInOptions)
 		if client != nil {
 			_, err := client.Account(ctx)
 			if err == nil {
@@ -44,9 +36,9 @@ func (w wizard) databaseSession(ctx context.Context) (*supabase.Client, error) {
 			options = append(options, huh.NewOption("Retry this access token", retryOption))
 		}
 
-		options = append(options, huh.NewOption("Cancel setup", keepOption))
+		options = append(options, huh.NewOption(cancelSetupLabel, keepOption))
 		choice := signInOption
-		err := settingSelect(ctx, w, "Supabase sign-in", &choice, true, options...)
+		err := settingSelect(ctx, w, supabaseSignInPrompt, &choice, true, options...)
 		if err != nil {
 			return nil, err
 		}
@@ -109,11 +101,7 @@ func (w wizard) hostingSession(ctx context.Context) (*vercel.Session, error) {
 			w.ui.Failure(err.Error())
 		}
 		choice := signInOption
-		err = settingSelect(ctx, w, "Vercel sign-in", &choice, true,
-			huh.NewOption("Sign in with your browser", signInOption),
-			huh.NewOption("Use an access token", tokenOption),
-			huh.NewOption("Check sign-in again", retryOption),
-			huh.NewOption("Cancel setup", keepOption))
+		err = settingSelect(ctx, w, vercelSignInPrompt, &choice, true, vercelSignInOptions...)
 		if err != nil {
 			return nil, err
 		}

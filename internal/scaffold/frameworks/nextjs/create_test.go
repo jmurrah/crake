@@ -60,17 +60,12 @@ func TestCreateShowsVersionAndKeepsInstallerOutputOptIn(t *testing.T) {
 	}
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	for file, script := range map[string]string{
-		"node": "#!/bin/sh\n",
-		"npm":  "#!/bin/sh\nprintf '\"16.5.3\"\n'\n",
-		"npx": `#!/bin/sh
-test "$2" = create-next-app@16.5.3 || exit 1
-echo "initializer output"
-mkdir -p "$3/node_modules/next"
-printf '{"version":"16.5.4"}' > "$3/node_modules/next/package.json"
-`,
-	} {
-		if err := os.WriteFile(filepath.Join(bin, file), []byte(script), 0o755); err != nil {
+	for _, file := range []string{"node", "npm", "npx"} {
+		script, err := os.ReadFile(filepath.Join("testdata", file+".sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(bin, file), script, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

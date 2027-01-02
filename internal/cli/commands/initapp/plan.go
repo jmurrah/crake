@@ -4,28 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"charm.land/huh/v2"
-
 	"github.com/jmurrah/crake/internal/integrations/supabase"
 	"github.com/jmurrah/crake/internal/integrations/vercel"
 	"github.com/jmurrah/crake/internal/scaffold/frameworks/nextjs"
 	"github.com/jmurrah/crake/internal/workflows/initproject"
 )
 
-var errResume = errors.New("unfinished setup")
-
-type planStep struct {
-	show func() bool
-	run  func() error
-}
-
 func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.Setup) (initproject.Plan, string, error) {
 	config := nextjs.DefaultConfig()
 	stack, database, hosting := nextOption, noneOption, noneOption
-	aliasMode, deployment := "default", deployNow
+	aliasMode, deployment := defaultAliasOption, deployNow
 	var databaseClient *supabase.Client
 	var hostingSession *vercel.Session
 	var organization, region, team, teamSlug string
@@ -44,9 +35,9 @@ func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.
 
 	w.ui.Section("Create a project")
 	steps := []planStep{
-		{nil, func() error {
+		{run: func() error {
 			var pending bool
-			err := settingInput(ctx, w, "Project name", &name, false, false, func(value string) error {
+			err := settingInput(ctx, w, namePrompt, &name, false, false, func(value string) error {
 				err := validateName(root, value, false)
 				pending = errors.Is(err, errResume)
 				if pending {
@@ -64,36 +55,34 @@ func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.
 			}
 			return errResume
 		}},
-		{nil, pick("Tech stack", &stack, huh.NewOption("Next.js", nextOption))},
-		{nil, pick("Language", &config.Language, huh.NewOption("TypeScript", nextjs.TypeScript), huh.NewOption("JavaScript", nextjs.JavaScript))},
-		{nil, pick("Package manager", &config.PackageManager, huh.NewOption("npm", nextjs.NPM), huh.NewOption("pnpm", nextjs.PNPM),
-			huh.NewOption("Yarn", nextjs.Yarn), huh.NewOption("Bun", nextjs.Bun))},
-		{nil, pick("Linter", &config.Linter, huh.NewOption("ESLint", nextjs.ESLint), huh.NewOption("Biome", nextjs.Biome), huh.NewOption("None", nextjs.NoLinter))},
-		{nil, toggle("Enable React Compiler?", &config.ReactCompiler)},
-		{nil, toggle("Include Tailwind CSS?", &config.Tailwind)},
-		{nil, toggle("Put app code in src/?", &config.SourceDirectory)},
-		{nil, toggle("Enable Cache Components?", &config.CacheComponents)},
-		{nil, pick("Import alias", &aliasMode, huh.NewOption("@/*", "default"), huh.NewOption("Custom alias", "custom"))},
-		{func() bool { return aliasMode == "custom" }, func() error {
-			return settingInput(ctx, w, "Custom import alias", &config.ImportAlias, false, true, func(value string) error {
+		{run: pick(stackPrompt, &stack, stackOptions...)},
+		{run: pick(languagePrompt, &config.Language, languageOptions...)},
+		{run: pick(packageManagerPrompt, &config.PackageManager, packageManagerOptions...)},
+		{run: pick(linterPrompt, &config.Linter, linterOptions...)},
+		{run: toggle(compilerPrompt, &config.ReactCompiler)},
+		{run: toggle(tailwindPrompt, &config.Tailwind)},
+		{run: toggle(sourcePrompt, &config.SourceDirectory)},
+		{run: toggle(cachePrompt, &config.CacheComponents)},
+		{run: pick(aliasPrompt, &aliasMode, aliasOptions...)},
+		{show: func() bool { return aliasMode == customAliasOption }, run: func() error {
+			return settingInput(ctx, w, customAliasPrompt, &config.ImportAlias, false, true, func(value string) error {
 				candidate := config
 				candidate.ImportAlias = strings.TrimSpace(value)
 				return candidate.Validate()
 			})
 		}},
-		{nil, pick("Database", &database, huh.NewOption("None", noneOption), huh.NewOption("Supabase", supabaseOption))},
-		{nil, pick("Hosting", &hosting, huh.NewOption("None", noneOption), huh.NewOption("Vercel", vercelOption))},
-		{hasHosting, pick("Vercel deployment", &deployment,
-			huh.NewOption("Deploy to Production", deployNow), huh.NewOption("Deploy manually later", skipDeployment))},
-		{func() bool {
+		{run: pick(databasePrompt, &database, databaseOptions...)},
+		{run: pick(hostingPrompt, &hosting, hostingOptions...)},
+		{show: hasHosting, run: pick(deploymentPrompt, &deployment, deploymentOptions...)},
+		{show: func() bool {
 			needsHostingName = needsHostingName || vercel.ValidateProjectName(strings.TrimSpace(name)) != nil
 			return hasHosting() && needsHostingName
-		}, func() error {
-			return settingInput(ctx, w, "Project name for Vercel", &name, false, true, func(value string) error {
+		}, run: func() error {
+			return settingInput(ctx, w, hostingNamePrompt, &name, false, true, func(value string) error {
 				return validateName(root, value, true)
 			})
 		}},
-		{hasDatabase, func() error {
+		{show: hasDatabase, run: func() error {
 			if databaseClient == nil {
 				w.ui.Section("Connect Supabase")
 				var err error
@@ -109,12 +98,12 @@ func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.
 			var options []huh.Option[string]
 			for _, org := range organizations {
 				if org.Slug != "" {
-					options = append(options, huh.NewOption(fmt.Sprintf("%s (%s)", org.Name, org.Slug), org.Slug))
+					options = append(options, huh.NewOption(fmt.Sprintf(providerChoiceFormat, org.Name, org.Slug), org.Slug))
 				}
 			}
-			return settingSelect(ctx, w, "Supabase organization", &organization, true, options...)
+			return settingSelect(ctx, w, organizationPrompt, &organization, true, options...)
 		}},
-		{hasDatabase, func() error {
+		{show: hasDatabase, run: func() error {
 			regions, err := databaseClient.Regions(ctx, organization)
 			if err != nil {
 				return err
@@ -122,12 +111,12 @@ func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.
 			var options []huh.Option[string]
 			for _, entry := range regions {
 				if entry.Code != "" {
-					options = append(options, huh.NewOption(fmt.Sprintf("%s (%s)", entry.Name, entry.Code), entry.Code))
+					options = append(options, huh.NewOption(fmt.Sprintf(providerChoiceFormat, entry.Name, entry.Code), entry.Code))
 				}
 			}
-			return settingSelect(ctx, w, "Supabase project region", &region, true, options...)
+			return settingSelect(ctx, w, regionPrompt, &region, true, options...)
 		}},
-		{hasHosting, func() error {
+		{show: hasHosting, run: func() error {
 			if hostingSession == nil {
 				w.ui.Section("Connect Vercel")
 				var err error
@@ -142,9 +131,9 @@ func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.
 			}
 			var options []huh.Option[string]
 			for _, entry := range teams {
-				options = append(options, huh.NewOption(fmt.Sprintf("%s (%s)", entry.Name, entry.Slug), entry.ID))
+				options = append(options, huh.NewOption(fmt.Sprintf(providerChoiceFormat, entry.Name, entry.Slug), entry.ID))
 			}
-			if err := settingSelect(ctx, w, "Vercel team", &team, true, options...); err != nil {
+			if err := settingSelect(ctx, w, teamPrompt, &team, true, options...); err != nil {
 				return err
 			}
 			teamSlug = ""
@@ -156,9 +145,9 @@ func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.
 			}
 			return nil
 		}},
-		{nil, func() error {
+		{run: func() error {
 			selectedConfig := config
-			if aliasMode == "default" {
+			if aliasMode == defaultAliasOption {
 				selectedConfig.ImportAlias = nextjs.DefaultConfig().ImportAlias
 			} else {
 				selectedConfig.ImportAlias = strings.TrimSpace(config.ImportAlias)
@@ -204,62 +193,4 @@ func (w wizard) plan(ctx context.Context, root, name string, setup *initproject.
 		return plan, "", errCancelled
 	}
 	return plan, receipt, nil
-}
-
-func validateName(root, name string, hosting bool) error {
-	name = strings.TrimSpace(name)
-	if hosting {
-		if err := vercel.ValidateProjectName(name); err != nil {
-			return err
-		}
-	}
-	destination, receipt, err := initproject.Paths(root, name)
-	if err != nil {
-		return err
-	}
-	for _, path := range []string{receipt, destination} {
-		if _, err := os.Lstat(path); err == nil {
-			if path == receipt {
-				return errResume
-			}
-			return fmt.Errorf("A project already exists at %s. Choose another name.", destination)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
-}
-
-func (w wizard) availableName(ctx context.Context, root string, plan *initproject.Plan, setup initproject.Setup) (string, string, error) {
-	for {
-		plan.Name = strings.TrimSpace(plan.Name)
-		conflict := ""
-		if setup.Database != nil {
-			exists, err := setup.Database.ProjectNamed(ctx, plan.Organization, plan.Name)
-			if err != nil {
-				return "", "", err
-			}
-			if exists {
-				conflict = "Supabase"
-			}
-		}
-		if setup.Hosting != nil && conflict == "" {
-			exists, err := setup.Hosting.ProjectNamed(ctx, plan.Team, plan.Name)
-			if err != nil {
-				return "", "", err
-			}
-			if exists {
-				conflict = "Vercel"
-			}
-		}
-		if conflict == "" {
-			return initproject.Paths(root, plan.Name)
-		}
-		w.ui.Failure(fmt.Sprintf("%s already has a project named %q in the selected account. Choose another name.", conflict, plan.Name))
-		if err := settingInput(ctx, w, "Choose a different project name", &plan.Name, false, true, func(name string) error {
-			return validateName(root, name, setup.Hosting != nil)
-		}); err != nil {
-			return "", "", err
-		}
-	}
 }
